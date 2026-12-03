@@ -1,0 +1,17 @@
+Model	Check	Outcome	Generated	Distinct	Depth
+FirstStartSelection	safety	pass	6188487	1193688	23
+FirstStartSelection	NoDefaultStartWithPublishedDevice	witness	33944	10817	6
+FirstStartSelection	NoAlternateStartAndRelaunch	witness	11458	3847	5
+FirstStartSelection	NoSavedDefaultPreserved	witness	852	338	4
+FirstStartSelection	NoFailedOrCancelledStart	witness	10559	3466	5
+FirstStartSelection	NoAlreadyRunningStart	witness	546	232	3
+FirstStartSelection	NoCompetingStartWithPublishedDevice	witness	96845	29527	7
+FirstStartSelection	NoCompetingStartWithPendingRow	witness	37125	11973	6
+FirstStartSelection	NoCompetingStartWithInterveningRow	witness	627544	168358	10
+FirstStartSelection	NoLostListenerBeforeSelection	witness	11489	3859	5
+FirstStartSelection	NoCancelledVerification	witness	2768	980	4
+FirstStartSelection	NoPendingRowRace	witness	11482	3856	5
+FirstStartSelection	NoRowWinAfterStart	witness	72839	22435	7
+FirstStartSelection	NoOverlappingStartsWithSecondWinner	witness	33390	10564	6
+FirstStartSelection	NoBackgroundStartWithoutSelection	witness	530	220	3
+FirstStartSelection	NoStaleReplyAfterSwitch	witness	1224991	314362	11

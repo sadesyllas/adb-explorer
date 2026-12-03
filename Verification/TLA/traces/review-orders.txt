@@ -1,0 +1,21 @@
+PermanentDelete.NoModernReplacementPreservedAfterRelaunch: Initial → DenyAccess → HideByLookup → Relaunch → ExternalRemoval → Replacement → Request → InspectHidden → ResolveCandidate
+PermanentDelete.NoHiddenDenialAfterRelaunch: Initial → DenyAccess → HideByLookup → Relaunch → Request → InspectHidden → ResolveCandidate
+RenameMove.NoDirectoryReplayAfterAccessReturns: Initial → CheckScopeAndDestination → ToyboxCheck → RenameExact → LoseReply → Relaunch → DenyDestination → Retry → CheckScopeAndDestination → CheckTarget → RestoreDestination → Retry → CheckScopeAndDestination → CheckTarget → PublishMove
+RenameMove.NoVisitedChildRecoveredAlongsideReplacement: Initial → CheckScopeAndDestination → ToyboxCheck → RenameExact → LoseReply → ObserveSource("lookup") → ReplaceOldName → Relaunch → ObserveSource("refresh") → ReconcileListing → CheckTarget → PublishMove
+TransportMarkerLifecycle.NoLostInstallRetiredBeforeReplacementProof: Initial → Reserve → InstallNoRebind → InstallReply(FALSE) → InspectAndRetire(1) → Reserve → InstallNoRebind → InstallReply(TRUE) → Publish
+SaveConflictNotice.NoNewBaseNoticeForSameItem: Initial → Conflict("document","base1") → Conflict("document","base2") → Present(2)
+FinderRouting.NoRetiredPublicationIgnored: Initial → Capture("A","uniqueIntended") → Switch → Capture("B","uniqueIntended") → AttemptCommit("B") → AttemptCommit("A")
+FinderRouting.control-acceptRetiredPublisher: Initial → Capture("A","uniqueIntended") → Switch → Capture("B","uniqueIntended") → AttemptCommit("B") → AttemptCommit("A")
+ServerDiscovery.NoRepeatedFailedProbe: Initial → Inventory → Probe("origin","originTable") → Probe("forward","unavailableTable") → Exit("sdk") → Probe("unrelated","invalidVersion") → Publish → Inventory → Probe("origin","unavailableTable") → Probe("forward","emptyTable") → Probe("unrelated","invalidVersion") → Publish
+ServerDiscovery.control-forgetFailedProbes: Initial → Inventory → Probe("origin","originTable") → Probe("forward","unavailableTable") → Exit("sdk") → Probe("unrelated","invalidVersion") → Publish → Inventory → Probe("origin","invalidVersion") → Probe("forward","emptyTable") → Probe("unrelated","invalidVersion") → Publish
+FinderRefresh.NoCoalescedRefresh: Initial → Request("manual") → Begin → LoadTargets(1) → DispatchSignals(1) → Request("publisher")
+FinderRefresh.NoRetryAfterStoreFailureBeforeDispatch: Initial → Request("manual") → Begin → Failure(1) → BackoffCompletes → Begin → LoadTargets(2) → DispatchSignals(2)
+FinderRefresh.control-parallelRefresh: Initial → Request("manual") → Begin → Request("publisher") → Begin
+InterruptedWrite.control-replayOnReconnect: Initial → NewRequest → StartWrite → Disconnect → Reconnect("intended")
+LiveServerInventory.NoLiveAddition: Initial → Open → Begin → IndependentStart → Finish → WaitAfterScan → Poll → Begin → Finish
+LiveServerInventory.NoLiveRemoval: Initial → Open → Begin → IndependentStart → Finish → WaitAfterScan → Poll → Begin → Finish → IndependentExit → WaitAfterScan → Poll → Begin → Finish
+LiveServerInventory.NoInFlightCompletionAfterDismiss: Initial → Open → Begin → Finish → WaitAfterScan → Poll → Begin → Dismiss → Finish
+WriteAdmission.NoOverlappingWriteRevalidatedAfterWait: Initial → Queue("earlier") → Admit("earlier") → Queue("overlap") → Finish("earlier") → Admit("overlap")
+InterruptedWrite.NoReplacementRefusal: Initial → NewRequest → StartWrite → Disconnect → Reconnect("otherPhone") → NewRequest → StartWrite
+ServerRowGlyphs.NoFocusedActionRefusedDuringPendingStop: Initial → Focus(16101,"stop") → Activate → Focus(16101,"select") → Activate
+ServerRowGlyphs.NoObsoleteRestartDelivery: Initial → Focus(16101,"stop") → Activate → FinishStop(16101) → Focus(16101,"restart") → Activate

@@ -1,0 +1,202 @@
+Error: Invariant PreserveLegacyReplacement is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ kind |-> "directory",
+  access |-> TRUE,
+  versionMatches |-> TRUE,
+  scope |-> "writable",
+  recursive |-> FALSE,
+  protocol |-> "legacyStat",
+  live |-> "original",
+  visible |-> TRUE,
+  saved |-> "none",
+  observation |->
+      [kind |-> "unsampled", access |-> FALSE, versionMatches |-> FALSE],
+  phase |-> "idle",
+  requests |-> 0,
+  reload |-> FALSE,
+  hide |-> FALSE,
+  children |-> FALSE,
+  removed |-> {},
+  lost |-> FALSE,
+  confirmedBy |-> "none",
+  recovery |-> "none" ]
+
+State 2: <Request line 58, col 5 to line 65, col 57 of module PermanentDelete>
+s = [ kind |-> "directory",
+  access |-> TRUE,
+  versionMatches |-> TRUE,
+  scope |-> "writable",
+  recursive |-> FALSE,
+  protocol |-> "legacyStat",
+  live |-> "original",
+  visible |-> TRUE,
+  saved |-> "originalMetadata",
+  observation |->
+      [kind |-> "unsampled", access |-> FALSE, versionMatches |-> FALSE],
+  phase |-> "shell",
+  requests |-> 1,
+  reload |-> FALSE,
+  hide |-> FALSE,
+  children |-> FALSE,
+  removed |-> {},
+  lost |-> FALSE,
+  confirmedBy |-> "none",
+  recovery |-> "none" ]
+
+State 3: <CheckShell line 87, col 5 to line 92, col 86 of module PermanentDelete>
+s = [ kind |-> "directory",
+  access |-> TRUE,
+  versionMatches |-> TRUE,
+  scope |-> "writable",
+  recursive |-> FALSE,
+  protocol |-> "legacyStat",
+  live |-> "original",
+  visible |-> TRUE,
+  saved |-> "originalMetadata",
+  observation |->
+      [kind |-> "unsampled", access |-> FALSE, versionMatches |-> FALSE],
+  phase |-> "checked",
+  requests |-> 1,
+  reload |-> FALSE,
+  hide |-> FALSE,
+  children |-> FALSE,
+  removed |-> {},
+  lost |-> FALSE,
+  confirmedBy |-> "none",
+  recovery |-> "none" ]
+
+State 4: <RemoveAndCheckPath line 99, col 5 to line 102, col 79 of module PermanentDelete>
+s = [ kind |-> "directory",
+  access |-> TRUE,
+  versionMatches |-> TRUE,
+  scope |-> "writable",
+  recursive |-> FALSE,
+  protocol |-> "legacyStat",
+  live |-> "absent",
+  visible |-> TRUE,
+  saved |-> "originalMetadata",
+  observation |->
+      [kind |-> "unsampled", access |-> FALSE, versionMatches |-> FALSE],
+  phase |-> "reply",
+  requests |-> 1,
+  reload |-> FALSE,
+  hide |-> FALSE,
+  children |-> FALSE,
+  removed |-> {"original"},
+  lost |-> FALSE,
+  confirmedBy |-> "shellRemoved",
+  recovery |-> "none" ]
+
+State 5: <LostReply line 105, col 5 to line 106, col 85 of module PermanentDelete>
+s = [ kind |-> "directory",
+  access |-> TRUE,
+  versionMatches |-> TRUE,
+  scope |-> "writable",
+  recursive |-> FALSE,
+  protocol |-> "legacyStat",
+  live |-> "absent",
+  visible |-> TRUE,
+  saved |-> "originalMetadata",
+  observation |->
+      [kind |-> "unsampled", access |-> FALSE, versionMatches |-> FALSE],
+  phase |-> "unconfirmed",
+  requests |-> 1,
+  reload |-> FALSE,
+  hide |-> FALSE,
+  children |-> FALSE,
+  removed |-> {"original"},
+  lost |-> TRUE,
+  confirmedBy |-> "none",
+  recovery |-> "none" ]
+
+State 6: <Replacement line 53, col 5 to line 55, col 70 of module PermanentDelete>
+s = [ kind |-> "directory",
+  access |-> TRUE,
+  versionMatches |-> TRUE,
+  scope |-> "writable",
+  recursive |-> FALSE,
+  protocol |-> "legacyStat",
+  live |-> "replacement",
+  visible |-> TRUE,
+  saved |-> "originalMetadata",
+  observation |->
+      [kind |-> "unsampled", access |-> FALSE, versionMatches |-> FALSE],
+  phase |-> "unconfirmed",
+  requests |-> 1,
+  reload |-> FALSE,
+  hide |-> FALSE,
+  children |-> FALSE,
+  removed |-> {"original"},
+  lost |-> TRUE,
+  confirmedBy |-> "none",
+  recovery |-> "none" ]
+
+State 7: <Request line 58, col 5 to line 65, col 57 of module PermanentDelete>
+s = [ kind |-> "directory",
+  access |-> TRUE,
+  versionMatches |-> TRUE,
+  scope |-> "writable",
+  recursive |-> FALSE,
+  protocol |-> "legacyStat",
+  live |-> "replacement",
+  visible |-> TRUE,
+  saved |-> "originalMetadata",
+  observation |->
+      [kind |-> "unsampled", access |-> FALSE, versionMatches |-> FALSE],
+  phase |-> "shell",
+  requests |-> 2,
+  reload |-> FALSE,
+  hide |-> FALSE,
+  children |-> FALSE,
+  removed |-> {"original"},
+  lost |-> TRUE,
+  confirmedBy |-> "none",
+  recovery |-> "none" ]
+
+State 8: <CheckShell line 87, col 5 to line 92, col 86 of module PermanentDelete>
+s = [ kind |-> "directory",
+  access |-> TRUE,
+  versionMatches |-> TRUE,
+  scope |-> "writable",
+  recursive |-> FALSE,
+  protocol |-> "legacyStat",
+  live |-> "replacement",
+  visible |-> TRUE,
+  saved |-> "originalMetadata",
+  observation |->
+      [kind |-> "unsampled", access |-> FALSE, versionMatches |-> FALSE],
+  phase |-> "checked",
+  requests |-> 2,
+  reload |-> FALSE,
+  hide |-> FALSE,
+  children |-> FALSE,
+  removed |-> {"original"},
+  lost |-> TRUE,
+  confirmedBy |-> "none",
+  recovery |-> "none" ]
+
+State 9: <RemoveAndCheckPath line 99, col 5 to line 102, col 79 of module PermanentDelete>
+s = [ kind |-> "directory",
+  access |-> TRUE,
+  versionMatches |-> TRUE,
+  scope |-> "writable",
+  recursive |-> FALSE,
+  protocol |-> "legacyStat",
+  live |-> "absent",
+  visible |-> TRUE,
+  saved |-> "originalMetadata",
+  observation |->
+      [kind |-> "unsampled", access |-> FALSE, versionMatches |-> FALSE],
+  phase |-> "reply",
+  requests |-> 2,
+  reload |-> FALSE,
+  hide |-> FALSE,
+  children |-> FALSE,
+  removed |-> {"original", "replacement"},
+  lost |-> TRUE,
+  confirmedBy |-> "shellRemoved",
+  recovery |-> "none" ]
+
+829 states generated, 653 distinct states found, 122 states left on queue.
+The depth of the complete state graph search is 9.

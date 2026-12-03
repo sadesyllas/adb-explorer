@@ -1,0 +1,3 @@
+EditorSave	PreservePhoneEditThroughRename
+RenameMove	PreserveEveryCompetingDestination
+PermanentDelete	PreserveLegacyReplacement

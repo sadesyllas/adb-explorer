@@ -1,0 +1,31 @@
+diff --git a/App/ADBExplorerApp.swift b/App/ADBExplorerApp.swift
+index b0679b9..f701d54 100644
+--- a/App/ADBExplorerApp.swift
++++ b/App/ADBExplorerApp.swift
+@@ -314,0 +315,4 @@ private struct ADBExplorerMenu: View {
++    // At callout size the circles read smaller than the folder and refresh
++    // symbols. Set their optical size without growing the button frames.
++    private static let portSymbolFont = Font.system(size: 13)
++
+@@ -420,0 +425 @@ private struct ADBExplorerMenu: View {
++            .font(Self.portSymbolFont)
+@@ -423,0 +429 @@ private struct ADBExplorerMenu: View {
++                .font(Self.portSymbolFont)
+@@ -444,3 +450,2 @@ private struct ADBExplorerMenu: View {
+-            Image(systemName: enabled ? "repeat.circle.fill" : "repeat.circle")
+-                .frame(width: 26, height: 24)
+-                .contentShape(Rectangle())
++            iconGlyph(enabled ? "repeat.circle.fill" : "repeat.circle")
++                .font(Self.portSymbolFont)
+@@ -513,3 +518 @@ private struct ADBExplorerMenu: View {
+-            Image(systemName: symbol)
+-                .frame(width: 26, height: 24)
+-                .contentShape(Rectangle())
++            iconGlyph(symbol)
+@@ -519,0 +523,6 @@ private struct ADBExplorerMenu: View {
++    private func iconGlyph(_ symbol: String) -> some View {
++        Image(systemName: symbol)
++            .frame(width: 26, height: 24)
++            .contentShape(Rectangle())
++    }
++

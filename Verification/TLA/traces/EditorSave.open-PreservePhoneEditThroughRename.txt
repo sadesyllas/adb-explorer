@@ -1,0 +1,64 @@
+Error: Invariant PreservePhoneEditThroughRename is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ dest |-> "base",
+  phase |-> "check",
+  stage |-> FALSE,
+  staged |-> FALSE,
+  lastCheck |-> "none",
+  overwrotePhone |-> FALSE,
+  macCopy |-> TRUE,
+  attempt |-> 0 ]
+
+State 2: <ObserveBase line 11, col 5 to line 14, col 48 of module EditorSave>
+s = [ dest |-> "base",
+  phase |-> "staging",
+  stage |-> TRUE,
+  staged |-> FALSE,
+  lastCheck |-> "none",
+  overwrotePhone |-> FALSE,
+  macCopy |-> TRUE,
+  attempt |-> 0 ]
+
+State 3: <StageComplete line 16, col 5 to line 17, col 62 of module EditorSave>
+s = [ dest |-> "base",
+  phase |-> "finalCheck",
+  stage |-> TRUE,
+  staged |-> TRUE,
+  lastCheck |-> "none",
+  overwrotePhone |-> FALSE,
+  macCopy |-> TRUE,
+  attempt |-> 0 ]
+
+State 4: <CheckAtPublication line 19, col 5 to line 22, col 70 of module EditorSave>
+s = [ dest |-> "base",
+  phase |-> "rename",
+  stage |-> TRUE,
+  staged |-> TRUE,
+  lastCheck |-> "base",
+  overwrotePhone |-> FALSE,
+  macCopy |-> TRUE,
+  attempt |-> 0 ]
+
+State 5: <PhoneEdit line 8, col 5 to line 9, col 43 of module EditorSave>
+s = [ dest |-> "phoneEdit",
+  phase |-> "rename",
+  stage |-> TRUE,
+  staged |-> TRUE,
+  lastCheck |-> "base",
+  overwrotePhone |-> FALSE,
+  macCopy |-> TRUE,
+  attempt |-> 0 ]
+
+State 6: <Rename line 24, col 5 to line 26, col 58 of module EditorSave>
+s = [ dest |-> "macEdit",
+  phase |-> "reply",
+  stage |-> FALSE,
+  staged |-> TRUE,
+  lastCheck |-> "base",
+  overwrotePhone |-> TRUE,
+  macCopy |-> TRUE,
+  attempt |-> 0 ]
+
+28 states generated, 24 distinct states found, 5 states left on queue.
+The depth of the complete state graph search is 6.
