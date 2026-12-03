@@ -1,0 +1,404 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5C5000000000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5C5000000000000000000011 /* Assets.xcassets */; };
+		5C5000000000000000000002 /* BrassScoutSidebar.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5C5000000000000000000013 /* BrassScoutSidebar.xcassets */; };
+		5C5000000000000000000003 /* BrassScout.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5C5000000000000000000012 /* BrassScout.xcassets */; };
+		5C000000000000000000000A /* ADBConnectionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C000000000000000000001A /* ADBConnectionController.swift */; };
+		5C0000000000000000000001 /* ADBExplorerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000011 /* ADBExplorerApp.swift */; };
+		5C0000000000000000000002 /* DomainController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000012 /* DomainController.swift */; };
+		5C0000000000000000000003 /* FileProviderExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000014 /* FileProviderExtension.swift */; };
+		5C0000000000000000000004 /* DeviceFolderEnumerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000015 /* DeviceFolderEnumerator.swift */; };
+		5C0000000000000000000005 /* DeviceFolderItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000016 /* DeviceFolderItem.swift */; };
+		5C0000000000000000000006 /* ADBKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5C0000000000000000000051 /* ADBKit */; };
+		5C0000000000000000000007 /* ADBKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5C0000000000000000000052 /* ADBKit */; };
+		5C0000000000000000000008 /* ADBExplorerFileProvider.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000019 /* ADBExplorerFileProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		5C3000000000000000000001 /* AndroidBrowseItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3000000000000000000011 /* AndroidBrowseItem.swift */; };
+		5C3000000000000000000002 /* AndroidDirectoryBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3000000000000000000012 /* AndroidDirectoryBrowser.swift */; };
+		5C3000000000000000000003 /* AndroidDirectoryEnumerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3000000000000000000013 /* AndroidDirectoryEnumerator.swift */; };
+		5C3000000000000000000004 /* AndroidWorkingSetEnumerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3000000000000000000014 /* AndroidWorkingSetEnumerator.swift */; };
+		5C3000000000000000000005 /* ThumbnailRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3000000000000000000015 /* ThumbnailRequests.swift */; };
+		5C3000000000000000000006 /* MediaThumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3000000000000000000016 /* MediaThumbnail.swift */; };
+		5C3000000000000000000008 /* ThumbnailImageData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3000000000000000000018 /* ThumbnailImageData.swift */; };
+		5C3000000000000000000009 /* ThumbnailJPEGScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3000000000000000000019 /* ThumbnailJPEGScan.swift */; };
+		5C3000000000000000000007 /* AudioThumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3000000000000000000017 /* AudioThumbnail.swift */; };
+		5C4000000000000000000001 /* FinderListenerVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C4000000000000000000011 /* FinderListenerVerification.swift */; };
+		5C4000000000000000000002 /* FinderListenerVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C4000000000000000000012 /* FinderListenerVerification.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5C0000000000000000000009 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5C0000000000000000000040 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5C0000000000000000000042;
+			remoteInfo = ADBExplorerFileProvider;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5C0000000000000000000032 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (5C0000000000000000000008 /* ADBExplorerFileProvider.appex in Embed App Extensions */, );
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		5C5000000000000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5C5000000000000000000012 /* BrassScout.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = App/BrassScout.xcassets; sourceTree = SOURCE_ROOT; };
+		5C5000000000000000000013 /* BrassScoutSidebar.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = BrassScoutSidebar.xcassets; sourceTree = "<group>"; };
+		5C000000000000000000001A /* ADBConnectionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBConnectionController.swift; sourceTree = "<group>"; };
+		5C0000000000000000000011 /* ADBExplorerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBExplorerApp.swift; sourceTree = "<group>"; };
+		5C0000000000000000000012 /* DomainController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainController.swift; sourceTree = "<group>"; };
+		5C0000000000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5C0000000000000000000014 /* FileProviderExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileProviderExtension.swift; sourceTree = "<group>"; };
+		5C0000000000000000000015 /* DeviceFolderEnumerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFolderEnumerator.swift; sourceTree = "<group>"; };
+		5C0000000000000000000016 /* DeviceFolderItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFolderItem.swift; sourceTree = "<group>"; };
+		5C0000000000000000000017 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5C0000000000000000000018 /* ADB Explorer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "ADB Explorer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5C0000000000000000000019 /* ADBExplorerFileProvider.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = ADBExplorerFileProvider.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5C3000000000000000000011 /* AndroidBrowseItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AndroidBrowseItem.swift; sourceTree = "<group>"; };
+		5C3000000000000000000012 /* AndroidDirectoryBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AndroidDirectoryBrowser.swift; sourceTree = "<group>"; };
+		5C3000000000000000000013 /* AndroidDirectoryEnumerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AndroidDirectoryEnumerator.swift; sourceTree = "<group>"; };
+		5C3000000000000000000014 /* AndroidWorkingSetEnumerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AndroidWorkingSetEnumerator.swift; sourceTree = "<group>"; };
+		5C3000000000000000000015 /* ThumbnailRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailRequests.swift; sourceTree = "<group>"; };
+		5C3000000000000000000016 /* MediaThumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaThumbnail.swift; sourceTree = "<group>"; };
+		5C3000000000000000000018 /* ThumbnailImageData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailImageData.swift; sourceTree = "<group>"; };
+		5C3000000000000000000019 /* ThumbnailJPEGScan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailJPEGScan.swift; sourceTree = "<group>"; };
+		5C3000000000000000000017 /* AudioThumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioThumbnail.swift; sourceTree = "<group>"; };
+		5C4000000000000000000011 /* FinderListenerVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderListenerVerification.swift; sourceTree = "<group>"; };
+		5C4000000000000000000012 /* FinderListenerVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderListenerVerification.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5C0000000000000000000031 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (5C0000000000000000000006 /* ADBKit in Frameworks */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C0000000000000000000034 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (5C0000000000000000000007 /* ADBKit in Frameworks */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5C0000000000000000000020 = {
+			isa = PBXGroup;
+			children = (
+				5C0000000000000000000021 /* App */,
+				5C0000000000000000000022 /* FileProviderExtension */,
+				5C5000000000000000000012 /* BrassScout.xcassets */,
+				5C0000000000000000000023 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000021 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				5C0000000000000000000011 /* ADBExplorerApp.swift */,
+				5C0000000000000000000012 /* DomainController.swift */,
+				5C000000000000000000001A /* ADBConnectionController.swift */,
+				5C4000000000000000000011 /* FinderListenerVerification.swift */,
+				5C5000000000000000000011 /* Assets.xcassets */,
+				5C0000000000000000000013 /* Info.plist */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000022 /* FileProviderExtension */ = {
+			isa = PBXGroup;
+			children = (
+				5C0000000000000000000014 /* FileProviderExtension.swift */,
+				5C4000000000000000000012 /* FinderListenerVerification.swift */,
+				5C3000000000000000000011 /* AndroidBrowseItem.swift */,
+				5C3000000000000000000012 /* AndroidDirectoryBrowser.swift */,
+				5C3000000000000000000013 /* AndroidDirectoryEnumerator.swift */,
+				5C3000000000000000000014 /* AndroidWorkingSetEnumerator.swift */,
+				5C3000000000000000000018 /* ThumbnailImageData.swift */,
+				5C3000000000000000000019 /* ThumbnailJPEGScan.swift */,
+				5C3000000000000000000017 /* AudioThumbnail.swift */,
+				5C3000000000000000000016 /* MediaThumbnail.swift */,
+				5C3000000000000000000015 /* ThumbnailRequests.swift */,
+				5C0000000000000000000015 /* DeviceFolderEnumerator.swift */,
+				5C0000000000000000000016 /* DeviceFolderItem.swift */,
+				5C5000000000000000000013 /* BrassScoutSidebar.xcassets */,
+				5C0000000000000000000017 /* Info.plist */,
+			);
+			path = FileProviderExtension;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000023 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5C0000000000000000000018 /* ADB Explorer.app */,
+				5C0000000000000000000019 /* ADBExplorerFileProvider.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5C0000000000000000000041 /* ADBExplorer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C0000000000000000000061 /* Build configuration list for PBXNativeTarget "ADBExplorer" */;
+			buildPhases = (
+				5C0000000000000000000030 /* Sources */,
+				5C0000000000000000000031 /* Frameworks */,
+				5C5000000000000000000031 /* Resources */,
+				5C0000000000000000000032 /* Embed App Extensions */,
+			);
+			buildRules = ();
+			dependencies = (5C0000000000000000000043 /* PBXTargetDependency */, );
+			name = ADBExplorer;
+			packageProductDependencies = (5C0000000000000000000051 /* ADBKit */, );
+			productName = "ADB Explorer";
+			productReference = 5C0000000000000000000018 /* ADB Explorer.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5C0000000000000000000042 /* ADBExplorerFileProvider */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C0000000000000000000062 /* Build configuration list for PBXNativeTarget "ADBExplorerFileProvider" */;
+			buildPhases = (
+				5C0000000000000000000033 /* Sources */,
+				5C0000000000000000000034 /* Frameworks */,
+				5C5000000000000000000032 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = ADBExplorerFileProvider;
+			packageProductDependencies = (5C0000000000000000000052 /* ADBKit */, );
+			productName = ADBExplorerFileProvider;
+			productReference = 5C0000000000000000000019 /* ADBExplorerFileProvider.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5C0000000000000000000040 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1500;
+			};
+			buildConfigurationList = 5C0000000000000000000060 /* Build configuration list for PBXProject "ADBExplorer" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = 5C0000000000000000000020;
+			packageReferences = (5C0000000000000000000050 /* XCLocalSwiftPackageReference "." */, );
+			productRefGroup = 5C0000000000000000000023 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5C0000000000000000000041 /* ADBExplorer */,
+				5C0000000000000000000042 /* ADBExplorerFileProvider */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5C5000000000000000000031 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5C5000000000000000000001 /* Assets.xcassets in Resources */,
+				5C5000000000000000000003 /* BrassScout.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C5000000000000000000032 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (5C5000000000000000000002 /* BrassScoutSidebar.xcassets in Resources */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5C0000000000000000000030 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5C0000000000000000000001 /* ADBExplorerApp.swift in Sources */,
+				5C0000000000000000000002 /* DomainController.swift in Sources */,
+				5C000000000000000000000A /* ADBConnectionController.swift in Sources */,
+				5C4000000000000000000001 /* FinderListenerVerification.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C0000000000000000000033 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5C0000000000000000000003 /* FileProviderExtension.swift in Sources */,
+				5C4000000000000000000002 /* FinderListenerVerification.swift in Sources */,
+				5C3000000000000000000001 /* AndroidBrowseItem.swift in Sources */,
+				5C3000000000000000000002 /* AndroidDirectoryBrowser.swift in Sources */,
+				5C3000000000000000000003 /* AndroidDirectoryEnumerator.swift in Sources */,
+				5C3000000000000000000004 /* AndroidWorkingSetEnumerator.swift in Sources */,
+				5C3000000000000000000008 /* ThumbnailImageData.swift in Sources */,
+				5C3000000000000000000009 /* ThumbnailJPEGScan.swift in Sources */,
+				5C3000000000000000000007 /* AudioThumbnail.swift in Sources */,
+				5C3000000000000000000006 /* MediaThumbnail.swift in Sources */,
+				5C3000000000000000000005 /* ThumbnailRequests.swift in Sources */,
+				5C0000000000000000000004 /* DeviceFolderEnumerator.swift in Sources */,
+				5C0000000000000000000005 /* DeviceFolderItem.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5C0000000000000000000043 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5C0000000000000000000042 /* ADBExplorerFileProvider */;
+			targetProxy = 5C0000000000000000000009 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		5C0000000000000000000070 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ADB_EXPLORER_APP_GROUP = "$(DEVELOPMENT_TEAM).$(PRODUCT_BUNDLE_IDENTIFIER_BASE)";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ADBExplorer.xcodeproj/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 6;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER_BASE = org.adbexplorer.ADBExplorer;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		5C0000000000000000000071 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ADB_EXPLORER_APP_GROUP = "$(DEVELOPMENT_TEAM).$(PRODUCT_BUNDLE_IDENTIFIER_BASE)";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ADBExplorer.xcodeproj/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 6;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER_BASE = org.adbexplorer.ADBExplorer;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		5C0000000000000000000072 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_FILE = App/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE)";
+				PRODUCT_NAME = "ADB Explorer";
+			};
+			name = Debug;
+		};
+		5C0000000000000000000073 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_FILE = App/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE)";
+				PRODUCT_NAME = "ADB Explorer";
+			};
+			name = Release;
+		};
+		5C0000000000000000000074 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				INFOPLIST_FILE = FileProviderExtension/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE).FileProvider";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		5C0000000000000000000075 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				INFOPLIST_FILE = FileProviderExtension/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE).FileProvider";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5C0000000000000000000060 /* Build configuration list for PBXProject "ADBExplorer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (5C0000000000000000000070 /* Debug */, 5C0000000000000000000071 /* Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5C0000000000000000000061 /* Build configuration list for PBXNativeTarget "ADBExplorer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (5C0000000000000000000072 /* Debug */, 5C0000000000000000000073 /* Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5C0000000000000000000062 /* Build configuration list for PBXNativeTarget "ADBExplorerFileProvider" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (5C0000000000000000000074 /* Debug */, 5C0000000000000000000075 /* Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5C0000000000000000000050 /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5C0000000000000000000051 /* ADBKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5C0000000000000000000050 /* XCLocalSwiftPackageReference "." */;
+			productName = ADBKit;
+		};
+		5C0000000000000000000052 /* ADBKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5C0000000000000000000050 /* XCLocalSwiftPackageReference "." */;
+			productName = ADBKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 5C0000000000000000000040 /* Project object */;
+}
