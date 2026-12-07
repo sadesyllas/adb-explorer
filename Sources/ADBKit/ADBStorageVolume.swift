@@ -11,13 +11,16 @@ public struct ADBStorageVolume: Equatable, Sendable {
     // Android 6 has no am get-current-user. Its accessibility service prints
     // the active user explicitly; extract only that numeric field on-device.
     // Multiple, missing, or malformed IDs cannot select a storage namespace.
+    // Send only the inventory through ADB. Some devices append enough history
+    // to exceed the reply limit. Drain the dump so pipefail sees its exit status.
     static let inventoryCommand = #"""
     user=$(am get-current-user 2>/dev/null)
     case "$user" in
         ''|*[!0-9]*) user=$(dumpsys accessibility | sed -n 's/^User state\[attributes:{id=\([0-9][0-9]*\), currentUser=true,.*/\1/p') ;;
     esac
     case "$user" in ''|*[!0-9]*) exit 1 ;; esac
-    printf '%s\n' "$user" && dumpsys mount
+    set -o pipefail
+    printf '%s\n' "$user" && dumpsys mount | sed -n '1,/^Records:$/ { /^Disks:$/,$p; }'
     """#
 
     static func parse(_ output: Data) throws -> [Self] {

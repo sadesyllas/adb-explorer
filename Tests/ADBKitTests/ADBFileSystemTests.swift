@@ -738,17 +738,32 @@ final class ADBFileSystemTests: XCTestCase {
         }
     }
 
-    private func legacyInventoryOutput(users: String, mounts: String) throws -> Data {
+    func testInventoryCommandOmitsLargeMountHistoryAndPreservesDumpFailure() throws {
+        let user = "User state[attributes:{id=0, currentUser=true, accessibilityEnabled=false}]"
+        let inventory = "Disks:\nVolumes:\n  VolumeInfo{emulated;0}:\nRecords:"
+        let history = String(repeating: "Mount diagnostic entry\n", count: 20_000)
+        let report = "StorageVolumes:\nSize:1\n" + inventory + "\n" + history
+        let expected = Data(("0\n" + inventory + "\n").replacingOccurrences(of: "\n", with: "\r\n").utf8)
+
+        XCTAssertEqual(try legacyInventoryOutput(users: user, mounts: report), expected + Data([0]))
+        XCTAssertEqual(try legacyInventoryOutput(users: user, mounts: report, mountStatus: 1), expected)
+    }
+
+    private func legacyInventoryOutput(users: String, mounts: String, mountStatus: Int = 0) throws -> Data {
         // Exercise the actual shell extraction using the Android 6 service
         // output. The peer returns the resulting bytes with PTY line endings.
+        let report = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data((mounts + "\n").utf8).write(to: report)
+        defer { try? FileManager.default.removeItem(at: report) }
         let services = #"""
         users=$1
         mounts=$2
+        mount_status=$3
         am() { printf 'Error: unknown command\n'; }
         dumpsys() {
             case "$1" in
                 accessibility) printf '%s\n' "$users" ;;
-                mount) printf '%s\n' "$mounts" ;;
+                mount) cat "$mounts" && return "$mount_status" ;;
                 *) return 1 ;;
             esac
         }
@@ -756,7 +771,8 @@ final class ADBFileSystemTests: XCTestCase {
         let shell = Process()
         let pipe = Pipe()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")
-        shell.arguments = ["-c", services + "\n" + ADBStorageVolume.inventoryCommand + #" && printf '\000'"#, "test", users, mounts]
+        shell.arguments = ["-c", services + "\n" + ADBStorageVolume.inventoryCommand + #" && printf '\000'"#,
+                           "test", users, report.path, String(mountStatus)]
         shell.standardOutput = pipe
         try shell.run()
         let output = pipe.fileHandleForReading.readDataToEndOfFile()
