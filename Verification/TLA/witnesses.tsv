@@ -1,5 +1,5 @@
 DomainRegistration	NoReusedDomain
-DomainRegistration	NoPostQuitCallback
+DomainRegistration	NoPostQuitRegistration
 DomainRegistration	NoFinderOpen
 DomainRegistration	NoRenamedDomain
 HostFraming	NoFragmentedSuccess
@@ -78,11 +78,8 @@ QuitControls	NoCheckedNativeQuit
 QuitControls	NoUncheckedCleanup
 QuitControls	NoCheckedCleanupAfterReplacement
 QuitControls	NoCleanupRetry
-QuitControls	NoCanceledCleanup
 QuitControls	NoSecondCleanup
 QuitControls	NoFreshLaunchResetsChoice
-QuitControls	NoEarlyCancellationResumesStartup
-QuitControls	NoStandaloneCancellation
 QuitControls	NoAbsentRecoveryPath
 QuitControls	NoUnverifiedRecoveryPath
 QuitControls	NoAvailableRecoveryPath
@@ -103,7 +100,7 @@ MenuKeyboard	NoCompatibilityFinderAction
 MenuKeyboard	NoReverseTabIntoFinalControl
 MenuKeyboard	NoOpeningWithNoFocus
 MenuKeyboard	NoQuitCheckboxActivation
-MenuKeyboard	NoUnregisterActivation
+MenuKeyboard	NoQuitActivation
 ApplicationIcon	NoBothSizesRequested
 FinderSidebarIcon	NoCustomSidebarAfterFinderRelaunch
 FinderSidebarIcon	NoSystemFallback

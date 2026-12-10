@@ -20,7 +20,7 @@ codesign --verify --strict "$provider"
 test "$(plutil -extract CFBundleDisplayName raw "$app/Contents/Info.plist")" = 'ADB Explorer'
 test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = org.adbexplorer.ADBExplorer
 test "$(plutil -extract CFBundleIdentifier raw "$provider/Contents/Info.plist")" = org.adbexplorer.ADBExplorer.FileProvider
-test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" = org.adbexplorer.ADBExplorer
+test "$(plutil -extract ADBExplorerCleanupArgument raw "$app/Contents/Info.plist")" = --unregister-and-quit
 for bundle in "$app" "$provider"; do
     test "$(plutil -extract LSMinimumSystemVersion raw "$bundle/Contents/Info.plist")" = 13.0
 done

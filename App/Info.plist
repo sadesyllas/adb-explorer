@@ -6,17 +6,8 @@
     <string>$(ADB_EXPLORER_APP_GROUP)</string>
     <key>CFBundleDisplayName</key>
     <string>$(PRODUCT_NAME)</string>
-    <key>CFBundleURLTypes</key>
-    <array>
-        <dict>
-            <key>CFBundleURLName</key>
-            <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-            <key>CFBundleURLSchemes</key>
-            <array>
-                <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-            </array>
-        </dict>
-    </array>
+    <key>ADBExplorerCleanupArgument</key>
+    <string>--unregister-and-quit</string>
     <key>LSUIElement</key>
     <true/>
     <key>UTExportedTypeDeclarations</key>

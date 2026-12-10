@@ -42,9 +42,9 @@ New model source and repeatable commands are in the [coverage index](README.md).
 
 ## Quit controls
 
-[QuitControls](QuitControls.tla) · [TLC config](QuitControls.cfg) checks `OnlySelectedQuitStopsExactListeners`, `CleanupStopsOnlyAfterRemoval`, and `OrdinaryQuitCannotRemoveDomain`. Two listed listeners, one replacement, one unlisted listener, one pending registration, one cleanup failure and one subsequent launch bound the model.
+[QuitControls](QuitControls.tla) · [TLC config](QuitControls.cfg) checks that all quit routes complete cleanup and only stop listed, verified listeners when selected. Two listed listeners, one replacement, one unlisted listener, one pending registration, one cleanup failure and one subsequent launch bound the model.
 
-- `Choose`, `BeginQuit`, and `StopNext` map to the session-only quit preference and the exact-listener check after shutdown. `Cancel` leaves the running app and servers available. `Drain`, `ClearLogin` and `RemoveOwnedDomain` project the cleanup order. `Relaunch` resets the preference. The signed fixture exercised Command-Q and both cleanup launch routes. The package stop-target tests cover stale listener replacement. [Quit and cleanup](../../App/DomainController.swift#L108) · [Package stop targets](../../Tests/ADBKitTests/ADBLocalServerDiscoveryTests.swift#L24) · [Signed fixture](Installation.md)
+- `Choose`, `BeginQuit`, and `StopNext` map to the session-only quit preference and the exact-listener check after shutdown. `Drain`, `ClearLogin` and `RemoveOwnedDomain` project the cleanup order. `Relaunch` resets the preference. The signed fixture exercised Command-Q and both cleanup launch routes. The package stop-target tests cover stale listener replacement. [Quit and cleanup](../../App/DomainController.swift#L108) · [Package stop targets](../../Tests/ADBKitTests/ADBLocalServerDiscoveryTests.swift#L24) · [Signed fixture](Installation.md)
 
 ## Finder listener proof
 

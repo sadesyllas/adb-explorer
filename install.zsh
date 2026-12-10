@@ -10,7 +10,7 @@ Usage: ./install.zsh [--no-launch] [--applications-dir DIRECTORY]
 Build, install and open ADB Explorer in ~/Applications. Set
 ADB_EXPLORER_TEAM_ID if several Apple Development teams are available.
 --no-launch installs the signed bundle without opening it.
---cleanup requests the installed app's Unregister and Quit confirmation.
+--cleanup asks the installed app to remove its Finder location and login item, then quit.
 EOF
 }
 
@@ -76,12 +76,35 @@ if (( cleanup_only )); then
         fail "ADB Explorer is missing from $applications_dir. If it is in the Bin, use Put Back. Otherwise run ./install.zsh --no-launch with the original signing team, then retry cleanup. If you have Android Devices.app, quit it before that update."
     fi
     owns_bundle "$app" || fail "Cannot verify the signed ADB Explorer bundle at $app."
-    scheme=$(/usr/bin/plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist" 2>/dev/null) ||
-        fail "This bundle predates terminal cleanup. Quit it and update with ./install.zsh --no-launch first."
-    [[ $scheme == "$bundle_id" ]] || fail "This bundle predates terminal cleanup. Quit it and update with ./install.zsh --no-launch first."
-    /usr/bin/open -a "$app" -u "$bundle_id://unregister-and-quit" --args --unregister-and-quit ||
-        fail "Could not open the cleanup confirmation for $app."
-    print -r -- "Confirmation requested in ADB Explorer. Choose Unregister and Quit in the dialog, then move the bundle to the Bin after it quits."
+    if cleanup_arg=$(/usr/bin/plutil -extract ADBExplorerCleanupArgument raw "$app/Contents/Info.plist" 2>/dev/null); then
+        # NSRunningApplication requests a normal Quit from this exact installed copy.
+        running=$(/usr/bin/osascript -l JavaScript - "$app" "$bundle_id" <<'JXA'
+ObjC.import('AppKit')
+function run([path, bundleID]) {
+    const url = $.NSURL.fileURLWithPathIsDirectory(path, true).URLByResolvingSymlinksInPath
+    const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(bundleID)
+    for (let i = 0; i < apps.count; i++) {
+        const app = apps.objectAtIndex(i)
+        if (app.bundleURL.URLByResolvingSymlinksInPath.isEqual(url)) {
+            if (!app.terminate) throw Error("The running app declined the quit request.")
+            return "yes"
+        }
+    }
+    return "no"
+}
+JXA
+        ) || fail "Could not request cleanup for $app."
+        if [[ $running == no ]]; then
+            /usr/bin/open -a "$app" --args "$cleanup_arg" || fail "Could not start cleanup for $app."
+        fi
+    else
+        # Older installations accept cleanup through their confirmation dialog.
+        scheme=$(/usr/bin/plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist" 2>/dev/null) || scheme=''
+        [[ $scheme == "$bundle_id" ]] || fail "This bundle predates terminal cleanup. Quit it and update with ./install.zsh --no-launch first."
+        /usr/bin/open -a "$app" -u "$bundle_id://unregister-and-quit" --args --unregister-and-quit ||
+            fail "Could not request cleanup for $app."
+    fi
+    print -r -- "Cleanup requested. Move ADB Explorer to the Bin after it quits."
     exit 0
 fi
 

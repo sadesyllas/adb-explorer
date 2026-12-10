@@ -2,6 +2,12 @@
 
 The shipping bundle and Finder display name are **ADB Explorer**. The app ID, provider ID, team-prefixed App Group, and `android-devices` domain identifier stay stable. File Provider lets the app update an existing domain’s name and hidden state in place by adding the same identifier. The app supplies the domain’s current hidden state during the update. [Domain registration](../../App/DomainController.swift#L324)
 
+## Quit and terminal cleanup
+
+A signed trial with a separate bundle ID and Finder domain exercised the application menu’s ⌘Q action and the installer’s native quit request. Both removed the registered trial domain and exited without confirmation. A second installer request launched the closed trial in cleanup-only mode, verified the domain was absent, and exited without registering it. The trial had no configured login item or unsynced files.
+
+The signed replays below record earlier builds, when ordinary Quit kept the Finder location and terminal cleanup opened a confirmation.
+
 ## Installer checks
 
 - The real zsh installer inferred the active Apple Development team, built both targets with the shared scheme, and installed into a private destination containing spaces with `--no-launch`. Strict signature checks passed for the app and embedded provider. A scratch copy of the archived old signed app upgraded from `Android Devices.app` to `ADB Explorer.app`. A pre-existing unrelated destination was refused. Cleanup on a missing bundle reported the Put Back and signed recovery path.
@@ -52,8 +58,8 @@ The regular domain was disconnected and detached with `.preserveDirtyUserData` u
 ## Model correspondence
 
 - [Domain registration](DomainRegistration.tla) projects the startup exact-identifier lookup, guarded rename, hidden-state preservation, and reuse. The signed replay checks the daemon’s resulting state.
-- [Quit controls](QuitControls.tla) projects the running confirmation, deferred ordinary startup, terminal cleanup-only launch, cancellation, drain before removal, successful and failed cleanup, recovery path assessment, and quit policy. One listener can be replaced while shutdown drains. The Swift stop-target tests verify the exact listener check. The signed replay exercises the macOS and ADB calls using private listeners. [App shutdown](../../App/DomainController.swift#L175) · [Stop targets](../../Tests/ADBKitTests/ADBLocalServerDiscoveryTests.swift#L24)
-- [Menu keyboard](MenuKeyboard.tla) projects the two new controls through the shared focus and accessibility labels. The finite run reaches checkbox activation and unregistration in its two keyboard presentations. The signed replay used the real Command-Q shortcut and set the checkbox state through the controller. [Menu controls](../../App/ADBExplorerApp.swift#L351)
+- [Quit controls](QuitControls.tla) covers menu and native Quit, cleanup-only launch, pending registration, retry after failure, recovery paths, and the optional server stop. Each route drains outstanding work before removing the login item and Finder domain. A listener can be replaced during shutdown. [App shutdown](../../App/DomainController.swift) · [Stop targets](../../Tests/ADBKitTests/ADBLocalServerDiscoveryTests.swift)
+- [Menu keyboard](MenuKeyboard.tla) checks keyboard activation of the server checkbox and Quit in both keyboard presentations. [Menu controls](../../App/ADBExplorerApp.swift)
 
 ```zsh
 export TLA2TOOLS_JAR=/absolute/path/to/tla2tools.jar

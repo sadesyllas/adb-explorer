@@ -9,20 +9,12 @@ final class DomainController: NSObject, NSApplicationDelegate, ObservableObject 
     @Published private(set) var domain: NSFileProviderDomain?
     @Published private(set) var status: String?
     @Published private(set) var isOperating = false
-    @Published private(set) var isUnregistering = false
+    @Published private(set) var isQuitting = false
     @Published var stopServersWhenQuitting = false
 
     let connection = ADBConnectionController()
 
     private lazy var menu = ADBMenuPanel(controller: self)
-    // The installer sends the URL to a running instance. The launch argument
-    // keeps a new instance from starting ADB or registering before delivery.
-    private let cleanupOnly = CommandLine.arguments.contains("--unregister-and-quit")
-    private var finishedLaunching = false
-    private var receivedCleanupRequest = false
-    private var launchedAtLogin = false
-    private var isConfirmingUnregistration = false
-    private var isQuitting = false
     private var isReadyToTerminate = false
     private var systemIsWaitingForTermination = false
     private var refreshRequested = false
@@ -45,16 +37,16 @@ final class DomainController: NSObject, NSApplicationDelegate, ObservableObject 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         menu.install()
-        finishedLaunching = true
-        launchedAtLogin = Self.isLoginLaunch(Self.launchEvent)
-        if receivedCleanupRequest {
-            confirmUnregisterAndQuit()
-        } else if !cleanupOnly {
-            startOrdinarySession()
+        guard shutdownTask == nil else { return }
+        if let cleanupArgument = Bundle.main.object(forInfoDictionaryKey: "ADBExplorerCleanupArgument") as? String,
+           CommandLine.arguments.contains(cleanupArgument) {
+            quit()
+        } else {
+            startOrdinarySession(launchedAtLogin: Self.isLoginLaunch(Self.launchEvent))
         }
     }
 
-    private func startOrdinarySession() {
+    private func startOrdinarySession(launchedAtLogin: Bool) {
         isOperating = true
         status = "Registering ADB Explorer…"
         connection.onSelection = { [weak self] port in try self?.selectServer(port) }
@@ -81,19 +73,6 @@ final class DomainController: NSObject, NSApplicationDelegate, ObservableObject 
         }
     }
 
-    func application(_ application: NSApplication, open urls: [URL]) {
-        let scheme = Bundle.main.bundleIdentifier?.lowercased()
-        guard urls.contains(where: {
-            $0.scheme?.lowercased() == scheme && $0.host == "unregister-and-quit" &&
-            $0.path.isEmpty && $0.query == nil && $0.fragment == nil
-        }) else { return }
-        if finishedLaunching {
-            confirmUnregisterAndQuit()
-        } else {
-            receivedCleanupRequest = true
-        }
-    }
-
     func applicationDidBecomeActive(_ notification: Notification) {
         guard isOperating else { return }
         connection.refreshLaunchAtLogin()
@@ -109,34 +88,10 @@ final class DomainController: NSObject, NSApplicationDelegate, ObservableObject 
     }
 
     @objc func quit() {
-        prepareToQuit()
-    }
-
-    func confirmUnregisterAndQuit() {
-        guard !isUnregistering, !isQuitting, !isConfirmingUnregistration else { return }
-        isConfirmingUnregistration = true
-        let targets = quitTargets
+        guard !isQuitting else { return }
+        isQuitting = true
+        let targets = stopServersWhenQuitting ? connection.servers : []
         menu.dismiss()
-        let alert = NSAlert()
-        alert.messageText = "Unregister ADB Explorer and Quit?"
-        alert.informativeText = "Finish active transfers before continuing. This removes ADB Explorer from Finder, turns off its login item, and keeps any unsynced local files that macOS can recover. Opening the app again restores the Finder location."
-        if !targets.isEmpty {
-            let ports = targets.map { String($0.port) }.joined(separator: ", ")
-            alert.informativeText += "\n\nThe listed ADB servers on ports \(ports) will also stop. This can interrupt other apps using them."
-        }
-        alert.addButton(withTitle: "Unregister and Quit").keyEquivalent = ""
-        alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
-        NSApp.activate(ignoringOtherApps: true)
-        let confirmed = alert.runModal() == .alertFirstButtonReturn
-        isConfirmingUnregistration = false
-        guard confirmed else {
-            if !isOperating && shutdownTask == nil {
-                if cleanupOnly { prepareToQuit() }
-                else { startOrdinarySession() }
-            }
-            return
-        }
-        isUnregistering = true
         status = "Unregistering ADB Explorer…"
         let shutdown = quiesce()
         Task {
@@ -145,41 +100,21 @@ final class DomainController: NSObject, NSApplicationDelegate, ObservableObject 
                 let preserved = try await unregisterSetup()
                 domain = nil
                 if let preserved { showRecoveryLocation(preserved) }
-                isUnregistering = false
-                prepareToQuit(stopping: targets)
             } catch {
                 logger.error("Unregistration failed: \(String(describing: error), privacy: .public)")
-                status = "Cleanup failed. Choose Unregister and Quit again to retry."
-                let errorAlert = NSAlert(error: error)
-                errorAlert.messageText = "Could Not Unregister ADB Explorer"
-                errorAlert.informativeText = "\(error.localizedDescription)\n\nChoose Unregister and Quit again to retry."
+                status = "Cleanup failed. Choose Quit again to retry."
+                let alert = NSAlert(error: error)
+                alert.messageText = "Could Not Unregister ADB Explorer"
+                alert.informativeText = "\(error.localizedDescription)\n\nChoose Quit again to retry."
                 NSApp.activate(ignoringOtherApps: true)
-                errorAlert.runModal()
-                isUnregistering = false
+                alert.runModal()
+                if systemIsWaitingForTermination {
+                    systemIsWaitingForTermination = false
+                    NSApp.reply(toApplicationShouldTerminate: false)
+                }
+                isQuitting = false
+                return
             }
-        }
-    }
-
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if isReadyToTerminate { return .terminateNow }
-        guard !isUnregistering, !isConfirmingUnregistration else { return .terminateCancel }
-        systemIsWaitingForTermination = true
-        prepareToQuit()
-        return .terminateLater
-    }
-
-    private var quitTargets: [ADBLocalServer] {
-        stopServersWhenQuitting ? connection.servers : []
-    }
-
-    private func prepareToQuit(stopping approvedTargets: [ADBLocalServer]? = nil) {
-        guard !isQuitting, !isUnregistering, !isConfirmingUnregistration else { return }
-        isQuitting = true
-        let targets = approvedTargets ?? quitTargets
-        let shutdown = quiesce()
-
-        Task {
-            await shutdown.value
             if !targets.isEmpty { await connection.stopVerifiedServers(targets) }
             logger.notice("ADB Explorer is quitting")
             isReadyToTerminate = true
@@ -191,6 +126,13 @@ final class DomainController: NSObject, NSApplicationDelegate, ObservableObject 
                 NSApp.terminate(nil)
             }
         }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if isReadyToTerminate { return .terminateNow }
+        systemIsWaitingForTermination = true
+        quit()
+        return .terminateLater
     }
 
     /// An in-flight File Provider add can finish despite cancellation. Drain it

@@ -5,11 +5,11 @@ VARIABLE s
 Domain == "android-devices"
 OldName == "Android Devices"
 Name == "ADB Explorer"
-Init == \E legacy, hidden \in BOOLEAN :
-    s = [registered |-> IF legacy THEN {Domain} ELSE {}, host |-> "closed",
-         effect |-> "none", callbacks |-> 0, opens |-> 0, additions |-> 0,
-         name |-> IF legacy THEN OldName ELSE "none", hidden |-> hidden,
-         cachedState |-> legacy, initialCache |-> legacy, initialHidden |-> hidden,
+Init == \E name \in {"none", OldName, Name}, hidden \in BOOLEAN :
+    s = [registered |-> IF name = "none" THEN {} ELSE {Domain}, host |-> "closed",
+         effect |-> "none", opens |-> 0, additions |-> 0,
+         name |-> name, hidden |-> hidden,
+         initialHidden |-> hidden,
          location |-> "none"]
 Launch == /\ s.host = "closed" /\ s.opens < 2
           /\ s' = [s EXCEPT !.host = "checking", !.opens = @ + 1, !.effect = "none"]
@@ -24,20 +24,19 @@ RegistrationFailure == /\ s.host = "checking"
                        /\ s' = [s EXCEPT !.host = "failed", !.effect = "error"]
 OpenFinder == /\ s.host = "running" /\ s.location = "none"
               /\ s' = [s EXCEPT !.location = "providerURL"]
-Quit == /\ s.host \in {"running", "failed"} /\ s' = [s EXCEPT !.host = "closed"]
-UncachedProviderCallback ==
-    /\ s.host = "closed" /\ Domain \in s.registered /\ s.callbacks = 0
-    /\ s' = [s EXCEPT !.callbacks = 1]
-Next == Launch \/ Register \/ Rename \/ Reuse \/ RegistrationFailure \/ OpenFinder \/ Quit \/ UncachedProviderCallback
+Quit == /\ s.host \in {"running", "failed"}
+        /\ s' = [s EXCEPT !.host = "closed", !.registered = {}, !.location = "none", !.name = "none", !.effect = "quit"]
+Next == Launch \/ Register \/ Rename \/ Reuse \/ RegistrationFailure \/ OpenFinder \/ Quit
 Spec == Init /\ [][Next]_s
-OneStableDomain == s.registered \subseteq {Domain} /\ s.additions <= 1
-RunningHasDomain == (s.host = "running" \/ s.callbacks > 0) => Domain \in s.registered
+OneStableDomain == s.registered \subseteq {Domain} /\ s.additions <= s.opens
+RunningHasDomain == s.host = "running" => Domain \in s.registered
 UsesProviderURL == s.location = "providerURL" => Domain \in s.registered
 KeepsExistingState ==
     /\ s.host = "running" => s.name = Name
-    /\ s.initialCache => s.cachedState /\ s.hidden = s.initialHidden /\ s.additions = 0
+    /\ s.effect \in {"rename", "reuse"} => s.hidden = s.initialHidden /\ s.additions = 0
+QuitClearsDomain == s.effect = "quit" => s.registered = {}
 NoReusedDomain == s.effect # "reuse"
-NoPostQuitCallback == s.callbacks = 0
+NoPostQuitRegistration == ~(s.opens = 2 /\ s.effect = "add")
 NoFinderOpen == s.location = "none"
 NoRenamedDomain == s.effect # "rename"
 ====

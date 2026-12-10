@@ -2,14 +2,13 @@
 EXTENDS Naturals, FiniteSets, Sequences
 
 VARIABLE s
-Controls == <<"start", "select", "restart", "stop", "openFinder", "refresh", "stopOnQuit", "quit", "unregister">>
-WithoutRow == <<"start", "openFinder", "refresh", "stopOnQuit", "quit", "unregister">>
+Controls == <<"start", "select", "restart", "stop", "openFinder", "refresh", "stopOnQuit", "quit">>
+WithoutRow == <<"start", "openFinder", "refresh", "stopOnQuit", "quit">>
 Enabled == IF s.hasRow THEN Controls ELSE WithoutRow
 ControlNames == [start |-> "Start ADB", select |-> "Use port 15001 for Finder",
                  restart |-> "Restart ADB automatically on port 15001", stop |-> "Stop ADB on port 15001",
                  openFinder |-> "Open in Finder", refresh |-> "Refresh Android Devices",
-                 stopOnQuit |-> "Stop ADB servers when quitting", quit |-> "Quit",
-                 unregister |-> "Unregister and Quit…"]
+                 stopOnQuit |-> "Stop ADB servers when quitting", quit |-> "Quit"]
 Init == \E engine \in {"native", "compatibility"}, hasRow \in BOOLEAN :
     s = [engine |-> engine, hasRow |-> hasRow, panel |-> "closed", focus |-> 0, tabs |-> 0,
          invoked |-> "none", name |-> "", back |-> FALSE, checked |-> FALSE]
@@ -37,5 +36,5 @@ NoReverseTabIntoFinalControl == ~(s.back /\ s.tabs = 1 /\ s.focus = Len(Enabled)
 NoOpeningWithNoFocus == ~(s.panel = "open" /\ s.tabs = 0 /\ s.focus = 0)
 QuitCheckboxReflectsItsActivation == s.checked <=> s.invoked = "stopOnQuit"
 NoQuitCheckboxActivation == ~s.checked
-NoUnregisterActivation == s.invoked # "unregister"
+NoQuitActivation == s.invoked # "quit"
 ====

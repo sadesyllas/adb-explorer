@@ -18,7 +18,7 @@ cd adb-explorer
 
 The script signs both targets with the shared `ADBExplorer` scheme, installs `~/Applications/ADB Explorer.app`, and opens it. It selects the sole available Apple Development team or keeps the team used by the installed app. When asked to choose, run `ADB_EXPLORER_TEAM_ID=YOUR_TEAM_ID ./install.zsh` with the 10-character ID for your team. Use `--no-launch` to install without opening the app or `--applications-dir '/path/to/Applications'` to specify another destination. [Find your Apple Team ID](https://developer.apple.com/help/glossary/team-id/)
 
-To update, finish active transfers and choose **Quit** in the menu before running the script again. The script can replace an existing same-team copy named `Android Devices.app`. It keeps the same provider and Finder domain, and the next launch updates the domain’s display name.
+To update, finish active transfers and choose **Quit** in the menu before running the script again. The script can replace an existing same-team copy named `Android Devices.app`. The next launch restores the Finder location.
 
 If an interrupted install leaves a staging folder, the script prints its location and reports any recorded process that still exists. Confirm the earlier installer has stopped. Use Finder’s **Go → Go to Folder** to locate the hidden folder and move the entire folder somewhere safe. The `previous` subfolder may contain your last signed app. If its old Applications path is free, copy that app back under the same name before retrying.
 
@@ -65,19 +65,18 @@ The menu discovers verified local ADB servers at launch and checks for changes w
 | **Restart ADB automatically on port …** | The repeat icon starts off on every launch. The app remembers the toggle per port until quit, and only the selected port’s setting governs recovery. Enabling it for a missing selected server starts that server. With no available server or selection, the fallback selects and starts `5037`. |
 | **Start at Login…** | Off by default. Choose a separate startup port to make one start attempt when you log in. The menu displays **Login · port…** once configured. Use the power icon to turn it off. macOS may ask you to approve the login item. |
 | **Stop ADB on port …** | The stop icon clears automatic restart for that port and stops only the listed server on that row. |
-| **Stop ADB servers when quitting** | Off on every launch. Check it to stop the listed, verified local servers across all pages when you quit, including after successful unregistration. Stopping a shared server can interrupt other tools and transfers. |
-| **Quit** (⌘Q) | Keeps the Finder location and leaves the servers running by default. Reopen ADB Explorer if the provider needs the menu app to verify the server for live access. |
-| **Unregister and Quit…** | Asks before removing the Finder location and turning off the login item. The app asks macOS to preserve unsynced local files and offers to show a recovery folder it can open. It reports an unverified path for you to check. |
+| **Stop ADB servers when quitting** | Off on every launch. Check it to stop the listed, verified local servers across all pages after Quit finishes unregistering the Finder location. Stopping a shared server can interrupt other tools and transfers. |
+| **Quit** (⌘Q) | Removes the Finder location and turns off Start at Login. The app asks macOS to preserve unsynced local files and shows the recovery path if there is one to check. Opening the app again restores the Finder location. |
 
 When asked to start ADB, the app looks for `adb` in configured Android SDK directories, the standard SDK, standard Homebrew locations, and its launch path, in that order. If it cannot find the executable, use **Choose adb…** to pick the Platform Tools binary. The app remembers that path as a fallback and retries the original port and startup request. A manual start retried this way can still select the first Finder port. An explicit row choice made while startup or the picker is pending takes precedence. Discovery of existing servers works without locating a binary.
 
 ## Uninstall
 
-Finish transfers and choose **Unregister and Quit…** from the ADB Explorer menu. Confirm, follow any recovery prompt, and move **ADB Explorer.app** to the Bin after it quits. If cleanup reports an error, keep the bundle and choose **Unregister and Quit…** again to retry.
+Finish transfers and choose **Quit** from the ADB Explorer menu. Follow any recovery prompt and move **ADB Explorer.app** to the Bin after it quits. If cleanup reports an error, keep the bundle and choose **Quit** again to retry.
 
 If macOS reports a problem removing the login item, check **System Settings → General → Login Items & Extensions → Open at Login**. Remove **ADB Explorer** if it appears there, then retry cleanup.
 
-From the source checkout, `./install.zsh --cleanup` requests the same confirmation in the app. It opens a cleanup-only session when the app is closed and uses the existing session when the app is open. If you installed to a different directory with `--applications-dir`, pass the same directory for cleanup.
+From the source checkout, `./install.zsh --cleanup` requests the same cleanup. It opens a cleanup-only session when the app is closed and uses the existing session when the app is open. If you installed to a different directory with `--applications-dir`, pass the same directory for cleanup.
 
 Moving the app to the Bin removes the bundle that supplies the File Provider extension. Cleanup also removes its registered Finder location and main app login item. If **ADB Explorer.app** is already in the Bin, use **Put Back** and run the cleanup command or menu action. If that bundle is gone or you only have the older **Android Devices.app**, use `./install.zsh --no-launch` with the original signing team, then run `./install.zsh --cleanup` and move the recovered bundle to the Bin once it quits. macOS can retain a disabled historical entry in System Settings after cleanup. A later ordinary launch restores the Finder location. Use **Start at Login…** if you want to enable its login item again.
 

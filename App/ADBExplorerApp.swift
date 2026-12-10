@@ -368,13 +368,9 @@ private struct ADBExplorerMenu: View {
 
             stopServersWhenQuitting.frame(height: ADBMenuLayout.barHeight)
 
-            HStack {
-                menuButton("Quit", action: controller.quit)
-                Spacer()
-                menuButton("Unregister and Quit…", action: controller.confirmUnregisterAndQuit)
-            }
-            .frame(height: ADBMenuLayout.barHeight)
-            .disabled(controller.isUnregistering)
+            menuButton("Quit", action: controller.quit)
+                .frame(height: ADBMenuLayout.barHeight)
+                .disabled(controller.isQuitting)
         }
         .font(.callout)
         .padding(ADBMenuLayout.padding)
@@ -391,7 +387,7 @@ private struct ADBExplorerMenu: View {
             .modifier(MenuKeyboardFocus(
                 description: .init(label: label, help: help, toggleValue: controller.stopServersWhenQuitting)
             ) { controller.stopServersWhenQuitting.toggle() })
-            .disabled(controller.isUnregistering)
+            .disabled(controller.isQuitting)
     }
 
     private var finderStatus: some View {
