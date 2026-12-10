@@ -23,6 +23,12 @@ struct ADBExplorerApp {
     }
 }
 
+extension NSScreen {
+    var displayID: CGDirectDisplayID {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+}
+
 /// Hosts the server menu in an arrow-free panel that can receive keyboard
 /// input without taking activation away from the frontmost app.
 @MainActor
@@ -37,6 +43,11 @@ final class ADBMenuPanel: NSObject, NSWindowDelegate {
     private weak var anchor: NSView?
     private var localMouseMonitor: Any?
     private var globalMouseMonitor: Any?
+
+    var interactiveDisplayID: CGDirectDisplayID? {
+        guard panel.isVisible, panel.isKeyWindow, panel.isOnActiveSpace else { return nil }
+        return panel.screen?.displayID
+    }
 
     init(controller: DomainController) {
         self.controller = controller
@@ -364,7 +375,7 @@ private struct ADBExplorerMenu: View {
             }
 
             Divider().frame(height: ADBMenuLayout.dividerHeight)
-            tools.frame(height: ADBMenuLayout.barHeight).disabled(!controller.isOperating)
+            tools.frame(height: ADBMenuLayout.barHeight)
 
             stopServersWhenQuitting.frame(height: ADBMenuLayout.barHeight)
 
@@ -487,24 +498,29 @@ private struct ADBExplorerMenu: View {
 
     private var tools: some View {
         HStack(spacing: 5) {
-            if let port = connection.loginPort {
-                menuButton("Login · \(String(port))…", accessibilityLabel: "Change ADB startup port \(String(port))",
-                           help: "ADB will start at login on port \(String(port))", action: connection.configureLoginStartup)
-                iconButton("power", label: "Turn off ADB startup at login on port \(String(port))",
-                           action: connection.disableLoginStartup)
-                if connection.launchAtLoginStatus == .requiresApproval {
-                    iconButton("exclamationmark.triangle", label: "Open Login Items Settings") {
-                        SMAppService.openSystemSettingsLoginItems()
+            Group {
+                if let port = connection.loginPort {
+                    menuButton("Login · \(String(port))…", accessibilityLabel: "Change ADB startup port \(String(port))",
+                               help: "Start ADB on port \(String(port)) with the first refresh after login",
+                               action: connection.configureLoginStartup)
+                    iconButton("power", label: "Turn off ADB startup at login on port \(String(port))",
+                               action: connection.disableLoginStartup)
+                    if connection.launchAtLoginStatus == .requiresApproval {
+                        iconButton("exclamationmark.triangle", label: "Open Login Items Settings") {
+                            SMAppService.openSystemSettingsLoginItems()
+                        }
                     }
+                } else {
+                    menuButton("Start at Login…", help: "Choose the port where ADB starts after the first refresh following login",
+                               action: connection.configureLoginStartup)
                 }
-            } else {
-                menuButton("Start at Login…", help: "Choose the port where ADB starts at login", action: connection.configureLoginStartup)
             }
+            .disabled(!controller.isOperating)
             Spacer(minLength: 4)
             iconButton("folder", label: "Open in Finder", action: controller.openInFinder)
-                .disabled(controller.domain == nil)
+                .disabled(!controller.isOperating || controller.domain == nil)
             iconButton("arrow.clockwise", label: "Refresh Android Devices", action: controller.requestAndroidDevicesRefresh)
-                .disabled(controller.domain == nil)
+                .disabled(!controller.canRefreshAndroidDevices)
         }
     }
 

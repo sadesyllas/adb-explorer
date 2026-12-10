@@ -33,7 +33,9 @@ final class ADBConnectionController: ObservableObject {
     private var refreshRequested = false
     private var menuDiscoveryTask: Task<Void, Never>?
     private var selectionTask: Task<Void, Never>?
+    private var initialRestartTask: Task<Void, Never>?
     private var stopTasks: [UInt16: Task<Void, Never>] = [:]
+    private var liveSession: UUID?
     private var isShuttingDown = false
     private let logger = Logger(subsystem: "org.adbexplorer.ADBExplorer", category: "Connection")
 
@@ -46,13 +48,19 @@ final class ADBConnectionController: ObservableObject {
     }
 
     var isolatedTrial: Bool { testPorts != nil }
+    private var canStartWork: Bool { liveSession != nil && !isShuttingDown }
 
     func verifiedServer(on port: UInt16) async throws -> ADBLocalServer {
-        try await discovery.selectedServer(port: port, knownPorts: knownPorts)
+        guard let session = liveSession else { throw CancellationError() }
+        try Task.checkCancellation()
+        let server = try await discovery.selectedServer(port: port, knownPorts: knownPorts)
+        try Task.checkCancellation()
+        guard liveSession == session else { throw CancellationError() }
+        return server
     }
 
     func currentServer(on port: UInt16) -> ADBLocalServer? {
-        session.currentServer(on: port)
+        canStartWork ? session.currentServer(on: port) : nil
     }
 
     init(loginStatus: @escaping @MainActor () -> SMAppService.Status = { SMAppService.mainApp.status },
@@ -82,9 +90,11 @@ final class ADBConnectionController: ObservableObject {
     }
 
     func start(atLogin: Bool) {
+        guard !isShuttingDown, liveSession == nil else { return }
+        liveSession = UUID()
         refreshLaunchAtLogin()
         session.onStateChange = { [weak self] state in
-            guard let self else { return }
+            guard let self, self.canStartWork else { return }
             let wasConnected = self.state.hasServer
             self.state = state
             self.onStateChange?(state)
@@ -103,14 +113,14 @@ final class ADBConnectionController: ObservableObject {
     }
 
     func refreshServers() {
-        guard !isShuttingDown else { return }
+        guard canStartWork else { return }
         refreshRequested = true
         guard discoveryTask == nil else { return }
         discoveryTask = Task { [weak self] in await self?.refreshRequestedInventories() }
     }
 
     private func refreshRequestedInventories() async {
-        defer { discoveryTask = nil }
+        defer { if !Task.isCancelled { discoveryTask = nil } }
         while refreshRequested && !Task.isCancelled {
             refreshRequested = false
             logger.debug("Refreshing local ADB listeners")
@@ -124,7 +134,7 @@ final class ADBConnectionController: ObservableObject {
     /// Poll only while the popover is visible. Finish each read-only
     /// inventory before waiting for the next one.
     func beginMenuDiscovery() {
-        guard !isShuttingDown, menuDiscoveryTask == nil else { return }
+        guard canStartWork, menuDiscoveryTask == nil else { return }
         refreshServers()
         menuDiscoveryTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -146,7 +156,7 @@ final class ADBConnectionController: ObservableObject {
     }
 
     func select(_ target: ADBLocalServer) {
-        guard !isShuttingDown else { return }
+        guard canStartWork else { return }
         selectionTask?.cancel()
         selectionTask = nil
         guard target.port != selectedPort, servers.contains(target), !stoppingPorts.contains(target.port) else { return }
@@ -166,8 +176,9 @@ final class ADBConnectionController: ObservableObject {
     }
 
     func promptForStart() {
-        if let port = promptForPort(title: "Start ADB", action: "Start",
-                                    suggestion: ADBHostClient.defaultPort) {
+        if let session = liveSession,
+           let port = promptForPort(title: "Start ADB", action: "Start", suggestion: ADBHostClient.defaultPort),
+           liveSession == session {
             startFromMenu(on: port)
         }
     }
@@ -179,7 +190,7 @@ final class ADBConnectionController: ObservableObject {
 
     @discardableResult
     private func requestStart(on port: UInt16, intent: StartIntent) -> Task<Void, Error>? {
-        guard permits(port) else { return nil }
+        guard canStartWork, permits(port) else { return nil }
         startedPorts.insert(port)
         return session.start(port) { [weak self] in
             guard let self else { throw CancellationError() }
@@ -188,15 +199,18 @@ final class ADBConnectionController: ObservableObject {
     }
 
     func setAutomaticRestart(_ enabled: Bool, for port: UInt16) {
+        guard canStartWork else { return }
         session.setAutomaticRestart(enabled, for: port)
         restartPorts = session.restartPorts
     }
 
     func enableRestartWithoutSelection() {
-        guard selectedPort == nil, !isShuttingDown else { return }
-        Task {
+        guard selectedPort == nil, canStartWork, initialRestartTask == nil else { return }
+        initialRestartTask = Task {
+            defer { if !Task.isCancelled { initialRestartTask = nil } }
+            guard !Task.isCancelled else { return }
             let available = await discovery.servers(knownPorts: knownPorts)
-            guard selectedPort == nil, !isShuttingDown else { return }
+            guard selectedPort == nil, !Task.isCancelled else { return }
             servers = available
             guard let port = session.initialRestartPort(hasAvailableServer: !available.isEmpty), permits(port) else { return }
             select(port)
@@ -206,7 +220,7 @@ final class ADBConnectionController: ObservableObject {
 
     func stop(_ target: ADBLocalServer) {
         let port = target.port
-        guard !isShuttingDown, stopTasks[port] == nil else { return }
+        guard canStartWork, stopTasks[port] == nil else { return }
         let cleanup = session.beginStopping(port)
         restartPorts = session.restartPorts
         stoppingPorts.insert(port)
@@ -225,6 +239,7 @@ final class ADBConnectionController: ObservableObject {
 
     /// The caller passes exact listener instances captured from the displayed inventory.
     func stopVerifiedServers(_ targets: [ADBLocalServer]) async {
+        guard (canStartWork || isShuttingDown), !Task.isCancelled else { return }
         for target in await discovery.stopTargets(in: targets, knownPorts: knownPorts) {
             guard !Task.isCancelled else { return }
             do {
@@ -232,26 +247,43 @@ final class ADBConnectionController: ObservableObject {
                     logger.notice("ADB server stopped on port \(target.port)")
                 }
             } catch {
+                guard !Task.isCancelled else { return }
                 report(error, port: target.port)
             }
         }
     }
 
+    /// Withdraws admission and requests cancellation immediately. Task handles
+    /// are cleared so old completions cannot block a subsequent Refresh.
+    @discardableResult
+    func pause() -> [Task<Void, Never>] {
+        liveSession = nil
+        endMenuDiscovery()
+        session.pause()
+        let tasks = [discoveryTask, selectionTask, initialRestartTask].compactMap { $0 } + Array(stopTasks.values)
+        tasks.forEach { $0.cancel() }
+        discoveryTask = nil
+        selectionTask = nil
+        initialRestartTask = nil
+        refreshRequested = false
+        state = .connecting
+        return tasks
+    }
+
+    func resume() {
+        guard liveSession == nil, !isShuttingDown else { return }
+        liveSession = UUID()
+        applySelection(selectedPort, save: false)
+        session.resume()
+    }
+
     func beginShutdown() -> Task<Void, Never> {
         isShuttingDown = true
-        endMenuDiscovery()
-        let inventory = discoveryTask
-        inventory?.cancel()
-        let selection = selectionTask
-        selection?.cancel()
+        let tasks = pause()
         let cleanup = session.beginShutdown()
-        let stops = Array(stopTasks.values)
-        stops.forEach { $0.cancel() }
         return Task {
             await cleanup.value
-            await inventory?.value
-            await selection?.value
-            for stop in stops { await stop.value }
+            for task in tasks { await task.value }
         }
     }
 
@@ -260,10 +292,10 @@ final class ADBConnectionController: ObservableObject {
     }
 
     func configureLoginStartup() {
-        guard !isShuttingDown,
+        guard let session = liveSession,
               let port = promptForPort(title: "Start ADB at Login", action: "Save Port",
                                        suggestion: loginPort ?? ADBHostClient.defaultPort),
-              !isShuttingDown else { return }
+              liveSession == session else { return }
         do {
             if launchAtLoginStatus != .enabled && launchAtLoginStatus != .requiresApproval {
                 try SMAppService.mainApp.register()
@@ -276,7 +308,7 @@ final class ADBConnectionController: ObservableObject {
     }
 
     func disableLoginStartup() {
-        guard !isShuttingDown else { return }
+        guard canStartWork else { return }
         do {
             try unregisterLoginStartup()
             clearFeedback()
@@ -337,9 +369,9 @@ final class ADBConnectionController: ObservableObject {
     /// Captures the request shown by the picker. Changing Finder's selection
     /// while the picker is open can clear the feedback before the file arrives.
     func executablePickerAction() -> (@MainActor (URL) -> Task<Void, Error>?)? {
-        guard let retry = executableRetry, !isShuttingDown else { return nil }
+        guard let retry = executableRetry, let session = liveSession else { return nil }
         return { [weak self] file in
-            guard let self, !self.isShuttingDown else { return nil }
+            guard let self, self.liveSession == session else { return nil }
             guard file.lastPathComponent == "adb", ADBExecutableLocation.isExecutable(file) else {
                 self.report(ServerControlError.invalidExecutable(retry.intent), port: retry.port)
                 return nil
@@ -362,7 +394,7 @@ final class ADBConnectionController: ObservableObject {
     }
 
     private func applySelection(_ port: UInt16?, save: Bool) {
-        guard !isShuttingDown, port.map(permits) ?? true else { return }
+        guard canStartWork, port.map(permits) ?? true else { return }
         do {
             try onSelection?(port)
             if save, let port { defaults.set(Int(port), forKey: Self.selectedPortKey) }
@@ -395,6 +427,8 @@ final class ADBConnectionController: ObservableObject {
     }
 
     private func startServer(on port: UInt16, intent: StartIntent = .background) async throws {
+        guard canStartWork else { throw CancellationError() }
+        try Task.checkCancellation()
         guard permits(port) else { return }
         let executable = ADBExecutableLocation.find(fallback: defaults.string(forKey: Self.executableKey))
         logger.notice("Checking ADB startup on port \(port)")
@@ -404,6 +438,7 @@ final class ADBConnectionController: ObservableObject {
         } catch let error as ADBServerStarter.MissingExecutable {
             throw ServerControlError.missingExecutable(error, intent)
         }
+        try Task.checkCancellation()
         if missingExecutablePort == port { clearFeedback() }
         refreshServers()
         if started && intent == .menu { try await selectStartedServerIfUnselected(port) }

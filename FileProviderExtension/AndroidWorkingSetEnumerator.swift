@@ -6,11 +6,14 @@ import OSLog
 /// The working set carries updates for those previously visited scopes.
 final class AndroidWorkingSetEnumerator: NSObject, NSFileProviderEnumerator {
     private let browser: AndroidStorageBrowser
-    private let followUp: @Sendable () async -> Void
+    private let admission: FinderListenerVerification
+    private let followUp: @Sendable (FinderListenerVerification.Grant) async -> Void
     private let logger = Logger(subsystem: "org.adbexplorer.ADBExplorer", category: "FileProvider")
 
-    init(browser: AndroidStorageBrowser, followUp: @escaping @Sendable () async -> Void = {}) {
+    init(browser: AndroidStorageBrowser, admission: FinderListenerVerification,
+         followUp: @escaping @Sendable (FinderListenerVerification.Grant) async -> Void) {
         self.browser = browser
+        self.admission = admission
         self.followUp = followUp
     }
 
@@ -22,63 +25,60 @@ final class AndroidWorkingSetEnumerator: NSObject, NSFileProviderEnumerator {
             observer.finishEnumeratingWithError(NSFileProviderError(.pageExpired))
             return
         }
-        Task {
-            defer { Task { await followUp() } }
-            do {
-                let view = try await refresh()
+        admission.begin { [self] _ in
+            try await refresh()
+        } completion: { [self] grant, result in
+            defer { if let grant { Task { await followUp(grant) } } }
+            switch result {
+            case .success(let view):
                 observer.didEnumerate(view.devices.current.folders.map { DeviceFolderItem(folder: $0) })
                 observer.didEnumerate(view.android.items.map(AndroidFileProviderItem.init))
                 observer.finishEnumerating(upTo: nil)
-            } catch {
+            case .failure(let error):
                 observer.finishEnumeratingWithError(browseError(error, for: .workingSet))
             }
         }
     }
 
     func enumerateChanges(for observer: NSFileProviderChangeObserver, from anchor: NSFileProviderSyncAnchor) {
-        Task {
-            defer { Task { await followUp() } }
-            do {
-                guard let baseline = Self.baseline(for: anchor) else {
-                    observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
-                    return
+        admission.begin { [self] _ -> Changes in
+            guard let baseline = Self.baseline(for: anchor) else { throw NSFileProviderError(.syncAnchorExpired) }
+            let (devices, android, delta) = try await browser.refreshWorkingSet(from: baseline.android)
+            guard let delta else { throw NSFileProviderError(.syncAnchorExpired) }
+            if let deviceAnchor = baseline.devices {
+                guard let changes = devices.changes(since: deviceAnchor) else {
+                    throw NSFileProviderError(.syncAnchorExpired)
                 }
-                let (devices, android, delta) = try await browser.refreshWorkingSet(from: baseline.android)
-                let view = View(devices: devices, android: android)
-                guard let changes = delta else {
-                    observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
-                    return
-                }
-                if let deviceAnchor = baseline.devices {
-                    guard let devices = view.devices.changes(since: deviceAnchor) else {
-                        observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
-                        return
-                    }
+                return Changes(view: View(devices: devices, android: android), android: delta, devices: changes)
+            }
+            return Changes(view: View(devices: devices, android: android), android: delta, devices: nil)
+        } completion: { [self] grant, result in
+            defer { if let grant { Task { await followUp(grant) } } }
+            switch result {
+            case .success(let changes):
+                if let devices = changes.devices {
                     observer.didDeleteItems(withIdentifiers: devices.removed.map(DeviceFolderItem.identifier(for:)))
                     observer.didUpdate(devices.updated.map { DeviceFolderItem(folder: $0) })
                 } else {
                     observer.didDeleteItems(withIdentifiers: [DeviceFolderEnumerator.fixtureID])
-                    observer.didUpdate(view.devices.current.folders.map { DeviceFolderItem(folder: $0) })
+                    observer.didUpdate(changes.view.devices.current.folders.map { DeviceFolderItem(folder: $0) })
                 }
-                observer.didDeleteItems(withIdentifiers: changes.removed.map(NSFileProviderItemIdentifier.init(rawValue:)))
-                observer.didUpdate(changes.updated.map(AndroidFileProviderItem.init))
-                logger.notice("Working set updated \(changes.updated.count) and removed \(changes.removed.count) Android entries")
-                observer.finishEnumeratingChanges(upTo: view.anchor, moreComing: false)
-            } catch {
+                observer.didDeleteItems(withIdentifiers: changes.android.removed.map(NSFileProviderItemIdentifier.init(rawValue:)))
+                observer.didUpdate(changes.android.updated.map(AndroidFileProviderItem.init))
+                logger.notice("Working set updated \(changes.android.updated.count) and removed \(changes.android.removed.count) Android entries")
+                observer.finishEnumeratingChanges(upTo: changes.view.anchor, moreComing: false)
+            case .failure(let error):
                 observer.finishEnumeratingWithError(browseError(error, for: .workingSet))
             }
         }
     }
 
     func currentSyncAnchor(completionHandler: @escaping (NSFileProviderSyncAnchor?) -> Void) {
-        Task {
-            defer { Task { await followUp() } }
-            do {
-                let view = try await refresh()
-                completionHandler(view.anchor)
-            } catch {
-                completionHandler(nil)
-            }
+        admission.begin { [self] _ in
+            try await refresh()
+        } completion: { [self] grant, result in
+            defer { if let grant { Task { await followUp(grant) } } }
+            completionHandler((try? result.get())?.anchor)
         }
     }
 
@@ -97,12 +97,18 @@ final class AndroidWorkingSetEnumerator: NSObject, NSFileProviderEnumerator {
         return (String(parts[0]), android)
     }
 
-    private struct View {
+    private struct View: Sendable {
         let devices: DeviceFolderState
         let android: AndroidBrowseState.Snapshot
 
         var anchor: NSFileProviderSyncAnchor {
             NSFileProviderSyncAnchor(Data("\(devices.current.anchor)|\(android.anchor.uuidString)".utf8))
         }
+    }
+
+    private struct Changes: Sendable {
+        let view: View
+        let android: AndroidBrowseState.Changes
+        let devices: DeviceFolderChanges?
     }
 }

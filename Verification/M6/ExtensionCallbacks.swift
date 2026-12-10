@@ -1081,7 +1081,8 @@ extension ADBFileSystemTests {
     }
 
     private func m6SaveAfterMove(
-        named name: String, bytes payload: Data, published: OSAllocatedUnfairLock<Data>
+        named name: String, bytes payload: Data, published: OSAllocatedUnfairLock<Data>,
+        heldAcknowledgement: (staged: XCTestExpectation, closed: XCTestExpectation)? = nil
     ) -> [ScriptedADBPeer.Exchange] {
         let flags = "stat_v2,ls_v2"
         let root = "/storage/emulated/0"
@@ -1099,7 +1100,7 @@ extension ADBFileSystemTests {
             stage.withLock { $0 = String(line.dropFirst(prefix.count).dropLast()) }
             XCTAssertTrue(command.contains("target='./\(name)'"))
         }.dropFirst(2)
-        let send = ScriptedADBPeer.Exchange(steps: {
+        var send = ScriptedADBPeer.Exchange(steps: {
             let stagePath = root + "/" + stage.withLock { $0 }
             let upload = "\(stagePath)/\(name)"
             var requests = [self.host("host:transport-id:9"), self.host("sync:")]
@@ -1108,10 +1109,19 @@ extension ADBFileSystemTests {
             var content = self.step(self.dataPacket(payload))
             content.didReceive = { uploadBytes.withLock { $0 = payload } }
             requests.append(content)
-            requests.append(self.step(Data("DONE".utf8) + self.bytes(UInt32(42)), Data("OKAY".utf8) + self.bytes(UInt32(0))))
+            let done = Data("DONE".utf8) + self.bytes(UInt32(42))
+            if let heldAcknowledgement {
+                requests.append(Step(request: done, fragments: [], didReceive: { heldAcknowledgement.staged.fulfill() }))
+                return requests
+            }
+            requests.append(self.step(done, Data("OKAY".utf8) + self.bytes(UInt32(0))))
             requests.append(self.step(self.request("LST2", upload), self.v2("LST2", mode: 0o100644, size: UInt64(payload.count))))
             return requests
         })
+        send.expectClientClose = heldAcknowledgement?.closed
+        let transfer = storageRefresh(withCard: false) + [detailedDevices(storageRow), features(flags + ",shell_v2")]
+            + base + reserve + [features(flags), send, detailedDevices(storageRow)]
+        if heldAcknowledgement != nil { return transfer }
         let publish = m6MutationReply(output: "\(payload.count):42:152:1b:87:81a4\n") { command in
             XCTAssertTrue(command.contains("target='./\(name)'"))
             XCTAssertTrue(command.contains(#"mv -f -- "$source" ."#))
@@ -1120,8 +1130,7 @@ extension ADBFileSystemTests {
         let clean = m6MutationReply { command in
             XCTAssertTrue(command.contains(#"rmdir -- "$stage""#))
         }.dropFirst(2)
-        return storageRefresh(withCard: false) + [detailedDevices(storageRow), features(flags + ",shell_v2")] + base + reserve
-            + [features(flags), send, detailedDevices(storageRow)] + storageRefresh(withCard: false) + base + publish + clean
+        return transfer + storageRefresh(withCard: false) + base + publish + clean
     }
 
     private func m6Fixture(

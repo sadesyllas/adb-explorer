@@ -26,65 +26,68 @@ extension FileProviderExtension: NSFileProviderThumbnailing {
             #endif
             completionHandler(error)
         }
-        let request = Task {
-            let error: Error?
-            do {
-                let browser = try browser.get()
-                try await browser.withBoundServer {
-                    // The thumbnail protocol carries identifiers and a size. Pin
-                    // the published versions before any queued reads can start.
-                    let items = await browser.publishedItems(for: itemIdentifiers.map(\.rawValue))
-                    #if DEBUG
-                    Self.thumbnailLog.notice("batch start id=\(batchID, privacy: .public) items=\(itemIdentifiers.count) requested_width=\(Double(requested.width)) requested_height=\(Double(requested.height)) width=\(Int(size.pixels.width)) height=\(Int(size.pixels.height))")
-                    #endif
-                    await withTaskGroup(of: (NSFileProviderItemIdentifier, Data?, Error?).self) { group in
-                        var pending = itemIdentifiers.makeIterator()
-                        for _ in 0..<ThumbnailWorkers.limit {
-                            guard let id = pending.next() else { break }
-                            group.addTask {
-                                await self.thumbnailResult(id, item: items[id.rawValue], size: size, batchID: batchID)
-                            }
+        let request = listenerVerification.begin(onRevoked: {
+            // A local decoder may still be unwinding. Release the batch
+            // callback while its worker retains and cleans the staged original.
+            Task { batch.finish(browseError(ADBHostError.liveWorkPaused, for: .workingSet)) }
+        }) { [self] grant in
+            let browser = try browser.get()
+            try await browser.withBoundServer {
+                // The thumbnail protocol carries identifiers and a size. Pin
+                // the published versions before any queued reads can start.
+                let items = await browser.publishedItems(for: itemIdentifiers.map(\.rawValue))
+                #if DEBUG
+                Self.thumbnailLog.notice("batch start id=\(batchID, privacy: .public) items=\(itemIdentifiers.count) requested_width=\(Double(requested.width)) requested_height=\(Double(requested.height)) width=\(Int(size.pixels.width)) height=\(Int(size.pixels.height))")
+                #endif
+                await withTaskGroup(of: (NSFileProviderItemIdentifier, Data?, Error?).self) { group in
+                    var pending = itemIdentifiers.makeIterator()
+                    for _ in 0..<ThumbnailWorkers.limit {
+                        guard let id = pending.next() else { break }
+                        group.addTask {
+                            await self.thumbnailResult(id, item: items[id.rawValue], size: size, batchID: batchID)
                         }
-                        while let (id, data, error) = await group.next() {
-                            guard !Task.isCancelled, !progress.isCancelled else {
-                                group.cancelAll()
-                                break
-                            }
-                            if error == nil {
-                                let observed = items[id.rawValue]
-                                do {
-                                    // The reason for a fallback (including a link or
-                                    // an absent entry) can also change while queued.
-                                    try await browser.withCurrentVersion(of: id.rawValue, version: observed?.contentVersion,
-                                                                         kind: observed?.metadata.kind) {
-                                        batch.deliver(id, data: data, error: nil)
-                                    }
-                                } catch {
-                                    guard !Task.isCancelled, !progress.isCancelled else {
-                                        group.cancelAll()
-                                        break
-                                    }
-                                    batch.deliver(id, data: nil, error: browseError(error, for: id))
+                    }
+                    while let (id, data, error) = await group.next() {
+                        guard (try? grant.check()) != nil, !progress.isCancelled else {
+                            group.cancelAll()
+                            break
+                        }
+                        if error == nil {
+                            let observed = items[id.rawValue]
+                            do {
+                                // The reason for a fallback (including a link or
+                                // an absent entry) can also change while queued.
+                                try await browser.withCurrentVersion(of: id.rawValue, version: observed?.contentVersion,
+                                                                     kind: observed?.metadata.kind) {
+                                    try grant.check()
+                                    batch.deliver(id, data: data, error: nil)
                                 }
-                            } else {
-                                batch.deliver(id, data: nil, error: error)
-                            }
-                            if let next = pending.next() {
-                                _ = group.addTaskUnlessCancelled {
-                                    await self.thumbnailResult(next, item: items[next.rawValue], size: size, batchID: batchID)
+                            } catch {
+                                guard (try? grant.check()) != nil, !progress.isCancelled else {
+                                    group.cancelAll()
+                                    break
                                 }
+                                batch.deliver(id, data: nil, error: browseError(error, for: id))
+                            }
+                        } else {
+                            batch.deliver(id, data: nil, error: error)
+                        }
+                        if let next = pending.next() {
+                            _ = group.addTaskUnlessCancelled {
+                                await self.thumbnailResult(next, item: items[next.rawValue], size: size, batchID: batchID)
                             }
                         }
                     }
                 }
-                error = nil
-            } catch let failure {
-                error = failure
             }
-            batch.finish(error)
+        } completion: { _, result in
+            switch result {
+            case .success: batch.finish(nil)
+            case .failure(let error): batch.finish(browseError(error, for: .workingSet))
+            }
         }
         progress.cancellationHandler = { [weak batch] in
-            request.cancel()
+            request?.cancel()
             batch?.finish(CocoaError(.userCancelled))
         }
         return progress
@@ -148,9 +151,12 @@ extension FileProviderExtension: NSFileProviderThumbnailing {
         }
         ownsStage = true
         downloadMS = Self.milliseconds(since: start)
+        try ADBWorkAuthorization.current?.requireValid()
+        try Task.checkCancellation()
         let decodeStart = ContinuousClock.now
         let frame = try await renderThumbnail(url, size)
         decodeMS = Self.milliseconds(since: decodeStart)
+        try ADBWorkAuthorization.current?.requireValid()
         try Task.checkCancellation()
         let data = frame.flatMap { frame in
             decoder = frame.decoder
@@ -182,6 +188,7 @@ private final class ThumbnailBatch: @unchecked Sendable {
     private let perItem: (NSFileProviderItemIdentifier, Data?, Error?) -> Void
     private var completion: ((Error?) -> Void)?
     private var delivering = false
+    private var outcome: Result<Void, Error>?
 
     init(progress: Progress, perItem: @escaping (NSFileProviderItemIdentifier, Data?, Error?) -> Void,
          completion: @escaping (Error?) -> Void) {
@@ -193,7 +200,7 @@ private final class ThumbnailBatch: @unchecked Sendable {
     func deliver(_ id: NSFileProviderItemIdentifier, data: Data?, error: Error?) {
         guard !progress.isCancelled else { return }
         let allowed = lock.withLock {
-            guard completion != nil else { return false }
+            guard completion != nil, outcome == nil else { return false }
             delivering = true
             return true
         }
@@ -202,18 +209,33 @@ private final class ThumbnailBatch: @unchecked Sendable {
             perItem(id, data, error)
             progress.completedUnitCount += 1
         }
-        lock.withLock { delivering = false }
-        if progress.isCancelled { finish(CocoaError(.userCancelled)) }
+        let pending = lock.withLock {
+            delivering = false
+            return takeCompletion()
+        }
+        pending?()
     }
 
     func finish(_ error: Error?) {
-        let outcome = progress.isCancelled ? CocoaError(.userCancelled) : error
-        let handler = lock.withLock { () -> ((Error?) -> Void)? in
-            guard !delivering, let completion else { return nil }
-            self.completion = nil
-            return completion
+        let terminal = lock.withLock {
+            guard outcome == nil else { return nil as (() -> Void)? }
+            let failure = progress.isCancelled ? CocoaError(.userCancelled) : error
+            outcome = failure.map { .failure($0) } ?? .success(())
+            return takeCompletion()
         }
-        handler?(outcome)
+        terminal?()
+    }
+
+    /// Called under the lock. A reserved per-item delivery finishes first.
+    private func takeCompletion() -> (() -> Void)? {
+        guard !delivering, let completion, let outcome else { return nil }
+        self.completion = nil
+        return {
+            switch outcome {
+            case .success: completion(nil)
+            case .failure(let error): completion(error)
+            }
+        }
     }
 }
 

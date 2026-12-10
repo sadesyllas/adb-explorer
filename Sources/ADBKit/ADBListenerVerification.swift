@@ -10,11 +10,12 @@ struct ADBListenerVerificationRequest: Codable {
 }
 
 @objc public protocol ADBListenerVerificationHost {
-    func verifyListener(_ proof: Data, reply: @escaping (Bool) -> Void)
+    func authorizeLiveWork(in session: NSUUID, reply: @escaping (Bool) -> Void)
+    func verifyListener(_ proof: Data, in session: NSUUID, reply: @escaping (Bool) -> Void)
 }
 
 @objc public protocol ADBListenerVerificationProvider {
-    func registerVerificationHost(reply: @escaping () -> Void)
+    func registerVerificationHost(in session: NSUUID, reply: @escaping (Bool) -> Void)
 }
 
 /// Shared IPC contract. The build sets the group to the signing team followed

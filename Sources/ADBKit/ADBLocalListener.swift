@@ -50,6 +50,7 @@ struct ADBLocalListener: Hashable, Sendable {
         var observedAcceptedSocket = false
         var complete = true
         for descriptor in descriptors {
+            guard !Task.isCancelled else { return .unverified }
             guard let info = Self.descriptorInfo(pid: pid, fd: descriptor) else {
                 // Other accepted sockets can close while the descriptor list
                 // is being read. Keep checking for a competing listener.
@@ -85,23 +86,32 @@ struct ADBLocalListener: Hashable, Sendable {
 
     /// Observe loopback and wildcard IPv4 listeners accessible to this GUI user.
     /// The client uses IPv4 loopback, so an IPv6-only listener is unreachable.
+    /// An interrupted inventory is discarded because absence cannot be inferred from a partial scan.
     static func inventory() -> [Self] {
+        guard !Task.isCancelled else { return [] }
         let user = geteuid()
         let bytes = proc_listpids(UInt32(PROC_UID_ONLY), user, nil, 0)
-        guard bytes > 0 else { return [] }
+        guard bytes > 0, !Task.isCancelled else { return [] }
         var pids = [pid_t](repeating: 0, count: Int(bytes) / MemoryLayout<pid_t>.stride + 32)
         let filled = pids.withUnsafeMutableBytes {
             proc_listpids(UInt32(PROC_UID_ONLY), user, $0.baseAddress, Int32($0.count))
         }
         guard filled > 0 else { return [] }
-        return pids.prefix(Int(filled) / MemoryLayout<pid_t>.stride).flatMap { pid -> [Self] in
-            guard pid > 0, let process = processInfo(pid) else { return [] }
-            let descriptors = socketDescriptors(pid: pid, process: process) ?? []
-            return descriptors.compactMap { socketInfo(pid: pid, fd: $0, process: process) }
+        var listeners: [Self] = []
+        for pid in pids.prefix(Int(filled) / MemoryLayout<pid_t>.stride) {
+            guard !Task.isCancelled else { return [] }
+            guard pid > 0, let process = processInfo(pid),
+                  let descriptors = socketDescriptors(pid: pid, process: process) else { continue }
+            for descriptor in descriptors {
+                guard !Task.isCancelled else { return [] }
+                if let socket = socketInfo(pid: pid, fd: descriptor, process: process) { listeners.append(socket) }
+            }
         }
+        return Task.isCancelled ? [] : listeners
     }
 
     private static func socketDescriptors(pid: pid_t, process: proc_bsdinfo) -> [Int32]? {
+        guard !Task.isCancelled else { return nil }
         let capacity = Int(process.pbi_nfiles) + 32
         var descriptors = [proc_fdinfo](repeating: proc_fdinfo(), count: capacity)
         let size = descriptors.withUnsafeMutableBytes {
@@ -109,12 +119,16 @@ struct ADBLocalListener: Hashable, Sendable {
         }
         let stride = MemoryLayout<proc_fdinfo>.stride
         guard size > 0, Int(size) % stride == 0, Int(size) / stride < capacity else { return nil }
-        return descriptors.prefix(Int(size) / stride).compactMap {
-            $0.proc_fdtype == PROX_FDTYPE_SOCKET ? $0.proc_fd : nil
+        var sockets: [Int32] = []
+        for descriptor in descriptors.prefix(Int(size) / stride) {
+            guard !Task.isCancelled else { return nil }
+            if descriptor.proc_fdtype == PROX_FDTYPE_SOCKET { sockets.append(descriptor.proc_fd) }
         }
+        return sockets
     }
 
     private static func processInfo(_ pid: pid_t) -> proc_bsdinfo? {
+        guard !Task.isCancelled else { return nil }
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout.size(ofValue: info))
         guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
@@ -122,6 +136,7 @@ struct ADBLocalListener: Hashable, Sendable {
     }
 
     private static func descriptorInfo(pid: pid_t, fd: Int32) -> socket_info? {
+        guard !Task.isCancelled else { return nil }
         var info = socket_fdinfo()
         let size = Int32(MemoryLayout.size(ofValue: info))
         guard proc_pidfdinfo(pid, fd, PROC_PIDFDSOCKETINFO, &info, size) == size else { return nil }

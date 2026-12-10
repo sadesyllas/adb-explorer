@@ -6,25 +6,26 @@ import ApplicationServices
 extension ADBMenuPanel {
     func runM19Probe(port: UInt16, mode: String, enableTimeout: Int?) async throws {
         guard let controller, controller.connection.isolatedTrial,
-              Bundle.main.bundleIdentifier?.hasPrefix("org.adbexplorer.M19Probe.") == true,
-              let domain = controller.domain, domain.identifier.rawValue.hasPrefix("adb-explorer-m19-"),
-              let manager = NSFileProviderManager(for: domain), let screen = NSScreen.main else {
+              Bundle.main.bundleIdentifier?.hasPrefix("org.adbexplorer.M19Probe.") == true else {
             throw M19ProbeError.condition("requires the isolated signed Finder domain")
         }
         let connection = controller.connection
-        let frame = screen.visibleFrame
-        let anchor = NSPanel(contentRect: NSRect(x: frame.maxX - 100, y: frame.maxY - 38, width: 62, height: 28),
-                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        anchor.level = .floating
-        anchor.orderFrontRegardless()
+        let anchor = try fixtureMenuAnchor()
         defer { dismiss(); anchor.orderOut(nil) }
         guard let anchorView = anchor.contentView else { throw M19ProbeError.condition("missing menu anchor") }
+        show(relativeTo: anchorView)
+        if !controller.isOperating { try await fixtureClickRefresh() }
+        try await waitForM19("the isolated domain was registered") { controller.domain != nil }
+        guard let domain = controller.domain, domain.identifier.rawValue.hasPrefix("adb-explorer-m19-"),
+              let manager = NSFileProviderManager(for: domain) else {
+            throw M19ProbeError.condition("missing isolated Finder domain")
+        }
 
         if mode == "start" {
             guard connection.selectedPort == nil, connection.servers.isEmpty else {
                 throw M19ProbeError.condition("the trial must start with empty preferences and no listener")
             }
-            show(relativeTo: anchorView)
+            if !panel.isVisible { show(relativeTo: anchorView) }
             var offeredDefault = false
             let deadline = Date().addingTimeInterval(5)
             let modal = Timer(timeInterval: 0.05, repeats: true) { timer in
@@ -70,6 +71,7 @@ extension ADBMenuPanel {
         }
         let stateJSON = try String(contentsOf: store.url, encoding: .utf8)
         print("Menu shows Finder port \(port) and marks its row current. Store: \(stateJSON)")
+        if ProcessInfo.processInfo.environment["ADB_M19_MENU_ONLY"] == "1" { return }
 
         let isEnabled = try await Self.m19DomainEnabled(domain.identifier)
         print("Trial \(domain.displayName) is user enabled: \(isEnabled).")
@@ -90,7 +92,7 @@ extension ADBMenuPanel {
         try await Task.sleep(for: .milliseconds(250))
         guard let view = panel.contentViewController?.view else { throw M19ProbeError.condition("missing Finder icon window") }
         try m19Click(fromRight: ADBMenuLayout.padding + 13 + 26 + 5,
-                     fromTop: view.bounds.height - ADBMenuLayout.padding - ADBMenuLayout.barHeight * 1.5 - ADBMenuLayout.spacing)
+                     fromTop: view.bounds.height - ADBMenuLayout.padding - ADBMenuLayout.barHeight * 2.5 - ADBMenuLayout.spacing * 2)
         let root = try await manager.getUserVisibleURL(for: .rootContainer)
         print("Opened Finder location at \(root.path).")
         try await waitForM19Entry(model, in: root)

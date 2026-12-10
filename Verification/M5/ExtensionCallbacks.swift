@@ -362,12 +362,14 @@ extension ADBFileSystemTests {
                         let working = try XCTUnwrap(store.load().workingSetChanges(from: nil))
                         return AndroidBrowseState.Snapshot(anchor: working.anchor, items: working.updated)
                     }
-                    if delayedImport == .workingSetEdit { return try await browser.refreshWorkingSet().1 }
-                    return try await browser.snapshot(for: mount.id)
+                    return try await provider.fixtureLiveWork {
+                        if delayedImport == .workingSetEdit { return try await browser.refreshWorkingSet().1 }
+                        return try await browser.snapshot(for: mount.id)
+                    }
                 }
                 await fulfillment(of: [listingStarted], timeout: 3)
             } else if scenario != .ordinary {
-                let current = try await browser.snapshot(for: mount.id)
+                let current = try await provider.fixtureLiveWork { try await browser.snapshot(for: mount.id) }
                 XCTAssertEqual(current.items.first(where: { $0.id == itemID })?.metadata.size, partialSize)
                 observedAnchor = current.anchor
             }
@@ -381,7 +383,7 @@ extension ADBFileSystemTests {
             }
             if scenario == .replacementDuringStat, let statStarted {
                 await fulfillment(of: [statStarted], timeout: 3)
-                let latest = try await browser.snapshot(for: mount.id)
+                let latest = try await provider.fixtureLiveWork { try await browser.snapshot(for: mount.id) }
                 XCTAssertEqual(latest.items.first(where: { $0.id == itemID })?.metadata.inode, 222)
                 statReply.leave()
                 releasedStat = true
@@ -394,14 +396,16 @@ extension ADBFileSystemTests {
                 if let statStarted {
                     await fulfillment(of: [statStarted], timeout: 3)
                     if delayedImport == .superseded {
-                        let (_, latest, _) = try await browser.refreshWorkingSet()
+                        let (_, latest, _) = try await provider.fixtureLiveWork { try await browser.refreshWorkingSet() }
                         XCTAssertEqual(latest.items.first(where: { $0.id == itemID })?.metadata.inode, 303)
                     } else if let secondListingStarted {
-                        secondListing = Task { try await browser.refreshWorkingSet().1 }
+                        secondListing = Task {
+                            try await provider.fixtureLiveWork { try await browser.refreshWorkingSet().1 }
+                        }
                         await fulfillment(of: [secondListingStarted], timeout: 3)
                     } else {
                         let siblingID = AndroidBrowseState.identifier(in: mount, path: try mount.path.appending(sibling))
-                        let latest = try await browser.item(for: siblingID)
+                        let latest = try await provider.fixtureLiveWork { try await browser.item(for: siblingID) }
                         XCTAssertEqual(latest.metadata.size, 11)
                     }
                     statReply.leave()

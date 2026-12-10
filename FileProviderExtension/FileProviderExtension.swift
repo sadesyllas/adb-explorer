@@ -10,22 +10,23 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
     private static let writes = Logger(subsystem: "org.adbexplorer.ADBExplorer", category: "Mutations")
     private let domain: NSFileProviderDomain
     private let store: Result<DeviceFolderStore, Error>
-    private let presentSaveConflict: @Sendable (String) -> Void
+    private let presentSaveConflict: (@Sendable (String) -> Void)?
     private let signalEnumerator: @Sendable (NSFileProviderItemIdentifier) async -> Void
     private let shownSaveConflicts = OSAllocatedUnfairLock(initialState: [(id: String, baseVersion: Data)]())
     let renderThumbnail: @Sendable (URL, MediaThumbnail.Size) async throws -> MediaThumbnail.Frame?
-    private let listenerVerification: FinderListenerVerification
+    let listenerVerification: FinderListenerVerification
     let browser: Result<AndroidStorageBrowser, Error>
 
     required convenience init(domain: NSFileProviderDomain) {
-        self.init(domain: domain, presentSaveConflict: { message in Self.presentConflictNotice(message) }) { url, size in
+        self.init(domain: domain, presentSaveConflict: nil) { url, size in
             try await MediaThumbnail.render(url, size: size)
         }
     }
 
     init(domain: NSFileProviderDomain,
-         presentSaveConflict: @escaping @Sendable (String) -> Void = { _ in },
+         presentSaveConflict: (@Sendable (String) -> Void)? = { _ in },
          signalEnumerator: (@Sendable (NSFileProviderItemIdentifier) async -> Void)? = nil,
+         listenerVerification: FinderListenerVerification = FinderListenerVerification(),
          renderThumbnail: @escaping @Sendable (URL, MediaThumbnail.Size) async throws -> MediaThumbnail.Frame?) {
         self.domain = domain
         self.presentSaveConflict = presentSaveConflict
@@ -33,14 +34,15 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
             try? await NSFileProviderManager(for: domain)?.signalEnumerator(for: identifier)
         }
         self.renderThumbnail = renderThumbnail
-        let verification = FinderListenerVerification()
-        listenerVerification = verification
+        self.listenerVerification = listenerVerification
         let folderStore = Result { try AndroidDevicesLocation.deviceFolderStore() }
         store = folderStore
         browser = Result {
             try AndroidStorageBrowser(
                 browseStore: AndroidDevicesLocation.browseStore(),
-                deviceStore: DeviceFolderStore(url: folderStore.get().url) { try await verification.confirm($0) }
+                deviceStore: DeviceFolderStore(url: folderStore.get().url, requiresWorkAuthorization: true) {
+                    try await listenerVerification.confirm($0)
+                }
             )
         }
         super.init()
@@ -72,15 +74,16 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
             }
             let browser = try browser.get()
             let progress = Progress(totalUnitCount: 1)
-            let lookup = Task {
+            let lookup = listenerVerification.begin { _ in
+                try await browser.item(for: identifier.rawValue)
+            } completion: { _, result in
                 defer { progress.completedUnitCount = 1 }
-                do {
-                    completionHandler(AndroidFileProviderItem(try await browser.item(for: identifier.rawValue)), nil)
-                } catch {
-                    completionHandler(nil, browseError(error, for: identifier))
+                switch result {
+                case .success(let item): completionHandler(AndroidFileProviderItem(item), nil)
+                case .failure(let error): completionHandler(nil, browseError(error, for: identifier))
                 }
             }
-            progress.cancellationHandler = { lookup.cancel() }
+            progress.cancellationHandler = { lookup?.cancel() }
             return progress
         } catch {
             completionHandler(nil, error)
@@ -96,21 +99,23 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
         case .rootContainer:
             return DeviceFolderEnumerator(container: containerItemIdentifier, store: try store.get())
         case .workingSet:
-            return AndroidWorkingSetEnumerator(browser: try browser.get(), followUp: try followUp(for: nil))
+            return AndroidWorkingSetEnumerator(browser: try browser.get(), admission: listenerVerification,
+                                               followUp: try followUp(for: nil))
         case .trashContainer:
             return DeviceFolderEnumerator(container: containerItemIdentifier)
         default:
             return AndroidDirectoryEnumerator(id: containerItemIdentifier, browser: try browser.get(),
+                                              admission: listenerVerification,
                                               followUp: try followUp(for: containerItemIdentifier.rawValue))
         }
     }
 
-    private func followUp(for folder: String?) throws -> @Sendable () async -> Void {
+    private func followUp(for folder: String?) throws -> @Sendable (FinderListenerVerification.Grant) async -> Void {
         let browser = try browser.get()
-        return { [signalEnumerator] in
+        return { [weak self] grant in
+            guard (try? grant.check()) != nil else { return }
             let refresh = await browser.takeFollowUpRefreshes(for: folder)
-            for id in refresh.folders { await signalEnumerator(.init(rawValue: id)) }
-            if refresh.workingSet { await signalEnumerator(.workingSet) }
+            await self?.signalChanges(in: refresh.folders, workingSet: refresh.workingSet, on: grant)
         }
     }
 
@@ -127,24 +132,28 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
     ) -> Progress {
         let progress = Progress(totalUnitCount: -1)
         let version = requestedVersion?.contentVersion
-        let download = Task {
-            do {
-                let (url, item) = try await stageDownload(itemIdentifier, version: version, progress: progress)
-                if Task.isCancelled || progress.isCancelled {
+        let download = listenerVerification.begin(discard: { result in
+            try? FileManager.default.removeItem(at: result.0)
+        }) { [self] _ in
+            try await stageDownload(itemIdentifier, version: version, progress: progress)
+        } completion: { _, result in
+            switch result {
+            case .success(let (url, item)):
+                guard !progress.isCancelled else {
                     try? FileManager.default.removeItem(at: url)
-                    throw CancellationError()
+                    completionHandler(nil, nil, CocoaError(.userCancelled))
+                    return
                 }
                 // File Provider owns the file after the completion handler.
                 if progress.totalUnitCount < 1 { progress.totalUnitCount = 1 }
                 progress.completedUnitCount = progress.totalUnitCount
                 completionHandler(url, AndroidFileProviderItem(item), nil)
-            } catch {
-                let error = Task.isCancelled || progress.isCancelled
-                    ? CocoaError(.userCancelled) : browseError(error, for: itemIdentifier)
-                completionHandler(nil, nil, error)
+            case .failure(let error):
+                let failure = progress.isCancelled ? CocoaError(.userCancelled) : browseError(error, for: itemIdentifier)
+                completionHandler(nil, nil, failure)
             }
         }
-        progress.cancellationHandler = { download.cancel() }
+        progress.cancellationHandler = { download?.cancel() }
         return progress
     }
 
@@ -197,7 +206,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
             completionHandler(nil, [], false, CocoaError(.fileWriteNoPermission))
             return completedProgress()
         }
-        return writeItem(for: parent, action: "create", completionHandler: completionHandler) { browser, progress in
+        return writeItem(for: parent, action: "create", completionHandler: completionHandler) { _, browser, progress in
             try await browser.create(named: name, in: parent.rawValue, kind: kind, contents: url,
                                      mayAlreadyExist: options.contains(.mayAlreadyExist), progress: progress)
         }
@@ -217,9 +226,9 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
         let parent = changedFields.contains(.parentItemIdentifier) ? item.parentItemIdentifier.rawValue : nil
         let base = version.contentVersion
         if !changedFields.contains(.contents), name != nil || parent != nil {
-            return writeItem(for: id, action: "move", completionHandler: completionHandler) { browser, _ in
+            return writeItem(for: id, action: "move", completionHandler: completionHandler) { grant, browser, _ in
                 let result = try await browser.move(id.rawValue, baseVersion: base, proposedName: name, proposedParent: parent)
-                self.signalMutation(in: result.folders)
+                self.signalMutation(in: result.folders, on: grant)
                 return result.item
             }
         }
@@ -233,7 +242,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
             return completedProgress()
         }
         let action = name != nil || parent != nil ? "edit and move" : "save"
-        return writeItem(for: id, action: action, baseVersion: base, completionHandler: completionHandler) { browser, progress in
+        return writeItem(for: id, action: action, baseVersion: base, completionHandler: completionHandler) { grant, browser, progress in
             if name != nil || parent != nil {
                 let moved: (item: AndroidBrowseItem, folders: [String])
                 do {
@@ -242,7 +251,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
                 } catch ADBFileError.contentsChanged {
                     throw ADBFileError.saveConflict
                 }
-                defer { self.signalMutation(in: moved.folders) }
+                defer { self.signalMutation(in: moved.folders, on: grant) }
                 do {
                     return try await browser.save(id.rawValue, baseVersion: base, contents: newContents,
                                                   proposedName: moved.item.filename, proposedParent: moved.item.parentID,
@@ -268,20 +277,26 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
         for id: NSFileProviderItemIdentifier, action: String, baseVersion: Data? = nil,
         mapError: @escaping (Error, NSFileProviderItemIdentifier) -> Error = writeError,
         completionHandler: @escaping (NSFileProviderItem?, NSFileProviderItemFields, Bool, Error?) -> Void,
-        operation: @escaping (
-            AndroidStorageBrowser, @escaping @Sendable (UInt64, UInt64) -> Void
+        operation: @escaping @Sendable (
+            FinderListenerVerification.Grant, AndroidStorageBrowser, @escaping @Sendable (UInt64, UInt64) -> Void
         ) async throws -> AndroidBrowseItem?
     ) -> Progress {
         let progress = Progress(totalUnitCount: -1)
-        let write = Task {
+        let write = listenerVerification.begin { [self] grant in
             Self.writes.info("Finder \(action, privacy: .public) requested")
-            do {
-                let browser = try browser.get()
-                let item = try await browser.withBoundServer {
-                    try await operation(browser) { sent, size in
-                        if sent == 0, size < Int64.max { progress.totalUnitCount = Int64(size) + 1 }
-                        progress.completedUnitCount = Int64(clamping: sent)
-                    }
+            let browser = try browser.get()
+            return try await browser.withBoundServer {
+                try await operation(grant, browser) { sent, size in
+                    if sent == 0, size < Int64.max { progress.totalUnitCount = Int64(size) + 1 }
+                    progress.completedUnitCount = Int64(clamping: sent)
+                }
+            }
+        } completion: { [self] grant, result in
+            switch result {
+            case .success(let item):
+                guard !progress.isCancelled else {
+                    completionHandler(nil, [], false, CocoaError(.userCancelled))
+                    return
                 }
                 if progress.totalUnitCount < 1 { progress.totalUnitCount = 1 }
                 progress.completedUnitCount = progress.totalUnitCount
@@ -290,23 +305,24 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
                 }
                 Self.writes.info("Finder \(action, privacy: .public) confirmed")
                 completionHandler(item.map(AndroidFileProviderItem.init), [], false, nil)
-            } catch {
+            case .failure(let error):
                 let partial = error as? PartialModification
                 let underlying = partial?.failure ?? error
                 let failure = mapError(underlying, id)
                 let failureCode = (failure as NSError).code
                 Self.writes.info("Finder \(action, privacy: .public) failed with code \(failureCode, privacy: .public)")
-                if underlying as? ADBFileError == .saveConflict, let baseVersion {
-                    showSaveConflict(for: id.rawValue, baseVersion: baseVersion, message: underlying.localizedDescription)
+                if underlying as? ADBFileError == .saveConflict, let baseVersion, let grant, (try? grant.check()) != nil {
+                    showSaveConflict(for: id.rawValue, baseVersion: baseVersion, message: underlying.localizedDescription, on: grant)
                 }
                 completionHandler(partial.map { AndroidFileProviderItem($0.item) }, partial?.pending ?? [], false, failure)
             }
         }
-        progress.cancellationHandler = { write.cancel() }
+        progress.cancellationHandler = { write?.cancel() }
         return progress
     }
 
-    private func showSaveConflict(for id: String, baseVersion: Data, message: String) {
+    private func showSaveConflict(for id: String, baseVersion: Data, message: String,
+                                  on grant: FinderListenerVerification.Grant? = nil) {
         let isFirstNotice = shownSaveConflicts.withLock { notices in
             // Finder can redeliver the same stale edit after the notice closes.
             if let index = notices.firstIndex(where: { $0.id == id }) {
@@ -317,15 +333,21 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
             notices.append((id, baseVersion))
             return true
         }
-        if isFirstNotice { presentSaveConflict(message) }
+        guard isFirstNotice else { return }
+        if let presentSaveConflict {
+            presentSaveConflict(message)
+        } else if let grant {
+            Self.presentConflictNotice(message, on: grant)
+        }
     }
 
     private static let conflictNoticeQueue = DispatchQueue(label: "org.adbexplorer.ADBExplorer.SaveConflictNotice")
 
-    private static func presentConflictNotice(_ message: String) {
-        // A system notice is available to the extension even after the host
-        // quits. Waiting on its dismissal never holds a Finder callback.
+    private static func presentConflictNotice(_ message: String, on grant: FinderListenerVerification.Grant) {
+        // A queued alert can outlive its request. It must still belong to an
+        // awake session when Cocoa is ready to display it.
         conflictNoticeQueue.async {
+            guard (try? grant.check()) != nil else { return }
             let description = [
                 kCFUserNotificationAlertHeaderKey as String: AndroidDevicesLocation.displayName,
                 kCFUserNotificationAlertMessageKey as String: message,
@@ -358,19 +380,24 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
         let recursive = options.contains(.recursive)
         return writeItem(for: identifier, action: "delete", mapError: deleteError, completionHandler: { _, _, _, error in
             completionHandler(error)
-        }) { browser, _ in
+        }) { grant, browser, _ in
             if let parent = try await browser.delete(identifier.rawValue, baseVersion: base, recursive: recursive) {
-                self.signalMutation(in: [parent])
+                self.signalMutation(in: [parent], on: grant)
             }
             return nil
         }
     }
 
-    private func signalMutation(in folders: [String]) {
-        guard !folders.isEmpty else { return }
-        Task { [signalEnumerator] in
-            for id in folders { await signalEnumerator(.init(rawValue: id)) }
-            await signalEnumerator(.workingSet)
+    private func signalMutation(in folders: [String], on grant: FinderListenerVerification.Grant) {
+        guard !folders.isEmpty, (try? grant.check()) != nil else { return }
+        Task { await signalChanges(in: folders, workingSet: true, on: grant) }
+    }
+
+    private func signalChanges(in folders: [String], workingSet: Bool, on grant: FinderListenerVerification.Grant) async {
+        let identifiers = folders.map(NSFileProviderItemIdentifier.init(rawValue:)) + (workingSet ? [.workingSet] : [])
+        for id in identifiers {
+            guard (try? grant.check()) != nil else { return }
+            await signalEnumerator(id)
         }
     }
 

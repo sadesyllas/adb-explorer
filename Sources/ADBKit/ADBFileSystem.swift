@@ -17,7 +17,8 @@ public struct ADBFileSystem: Sendable {
     init(deviceID: UUID, store: DeviceFolderStore, endpoint: DeviceFolderState.Endpoint) throws {
         try endpoint.check(store.load())
         guard let listener = endpoint.listener, endpoint.port == listener.port else { throw ADBFileError.deviceUnavailable }
-        let host = ADBHostClient(listener: listener, confirmListener: store.confirmListener)
+        let host = ADBHostClient(listener: listener, confirmListener: store.confirmListener,
+                                 authorization: try store.workAuthorization())
         self.host = host
         self.endpoint = endpoint
         resolveTransport = { checkMarker in

@@ -316,7 +316,7 @@ extension ADBFileSystemTests {
             }
             await fulfillment(of: [oldDecoder], timeout: 3)
             do {
-                let fresh = try await browser.item(for: ids[3].rawValue)
+                let fresh = try await provider.fixtureLiveWork { try await browser.item(for: ids[3].rawValue) }
                 XCTAssertEqual(fresh.metadata.size, UInt64(photo.count))
             } catch {
                 await replacementGate.open()
@@ -381,7 +381,9 @@ extension ADBFileSystemTests {
         do {
             defer { gate.leave() }
             await fulfillment(of: [firstResult], timeout: 3)
-            let replacement = try await provider.browser.get().item(for: link.rawValue)
+            let replacement = try await provider.fixtureLiveWork {
+                try await provider.browser.get().item(for: link.rawValue)
+            }
             XCTAssertEqual(replacement.metadata.kind, .regularFile)
         }
         await fulfillment(of: [complete], timeout: 4)

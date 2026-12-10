@@ -35,6 +35,7 @@ enum MediaThumbnail {
             }
         }
 
+        try Task.checkCancellation()
         if let suffix = detectedSuffix(url), url.pathExtension.lowercased() != suffix {
             // Some system importers require a recognized container suffix.
             // The alias is a hard link within the private staging directory.
@@ -48,6 +49,7 @@ enum MediaThumbnail {
     }
 
     private static func audiovisual(_ url: URL, previewURLs: [URL], size: Size) async throws -> Frame? {
+        try Task.checkCancellation()
         let type = UTType(filenameExtension: url.pathExtension)
         let asset = AVURLAsset(url: url, options: [
             AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue
@@ -68,6 +70,7 @@ enum MediaThumbnail {
                 return Frame(image: image, decoder: "AVFoundation-artwork")
             }
         }
+        try Task.checkCancellation()
         if let data = AudioThumbnail.artwork(url), let image = artworkThumbnail(data, size: size) {
             return Frame(image: image, decoder: "CoreAudio-artwork")
         }
@@ -89,6 +92,7 @@ enum MediaThumbnail {
     /// picture track keeps the request on the video path even if it cannot decode.
     private static func providerPreview(_ urls: [URL], pictureTrack: Bool, size: Size) async throws -> Frame? {
         for url in urls {
+            try Task.checkCancellation()
             guard let type = UTType(filenameExtension: url.pathExtension) else { continue }
             let eligible = pictureTrack ? isMovie(type) : type.conforms(to: .image) || type.conforms(to: .audiovisualContent)
             if eligible, let image = try await quickLookThumbnail(url, type: type, size: size) {

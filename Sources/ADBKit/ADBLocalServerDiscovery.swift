@@ -35,10 +35,18 @@ public actor ADBLocalServerDiscovery {
     }
 
     private func scan(knownPorts: Set<UInt16>) async -> Inventory {
+        let empty = Inventory(servers: [], listeningPorts: [])
+        guard !Task.isCancelled else { return empty }
         revision &+= 1
         let observation = revision
         let allowedPorts = self.allowedPorts
-        let inventory = await Task.detached(priority: .utility) { ADBLocalListener.inventory() }.value
+        let snapshot = Task.detached(priority: .utility) { ADBLocalListener.inventory() }
+        let inventory = await withTaskCancellationHandler {
+            await snapshot.value
+        } onCancel: {
+            snapshot.cancel()
+        }
+        guard !Task.isCancelled else { return empty }
         let byPort = Dictionary(grouping: inventory, by: \.port)
         let listeners = byPort.values.compactMap { sockets -> ADBLocalListener? in
             guard sockets.count == 1, let listener = sockets.first,
@@ -47,8 +55,10 @@ public actor ADBLocalServerDiscovery {
             return listener
         }
         let owners = Dictionary(grouping: listeners, by: \.owner)
-        let launches = owners.mapValues { sockets in
-            ADBServerLaunch.read(owner: sockets[0].owner, namedADB: sockets[0].isADBProcess)
+        var launches: [ADBLocalListener.Owner: ADBServerLaunch] = [:]
+        for (owner, sockets) in owners {
+            guard !Task.isCancelled else { return empty }
+            launches[owner] = ADBServerLaunch.read(owner: owner, namedADB: sockets[0].isADBProcess)
         }
         let localGroups = Dictionary(grouping: inventory, by: \.owner)
         let candidates = Set(listeners)
@@ -61,7 +71,9 @@ public actor ADBLocalServerDiscovery {
             }
         }
         let probes = await withTaskGroup(of: Probe.self) { group in
-            for listener in query { group.addTask { await Self.probe(listener) } }
+            for listener in query {
+                if !group.addTaskUnlessCancelled(operation: { await Self.probe(listener) }) { break }
+            }
             return await group.reduce(into: [Probe]()) { $0.append($1) }
         }
         let listeningPorts = Set(byPort.keys)

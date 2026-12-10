@@ -5,10 +5,19 @@ import OSLog
 public struct DeviceFolderStore: Sendable {
     public let url: URL
     let confirmListener: ADBListenerConfirmation?
+    private let requiresWorkAuthorization: Bool
 
-    public init(url: URL, confirmListener: ADBListenerConfirmation? = nil) {
+    public init(url: URL, requiresWorkAuthorization: Bool = false, confirmListener: ADBListenerConfirmation? = nil) {
         self.url = url
+        self.requiresWorkAuthorization = requiresWorkAuthorization
         self.confirmListener = confirmListener
+    }
+
+    func workAuthorization() throws -> ADBWorkAuthorization? {
+        let authorization = ADBWorkAuthorization.current
+        guard authorization != nil || !requiresWorkAuthorization else { throw ADBHostError.liveWorkPaused }
+        try authorization?.requireValid()
+        return authorization
     }
 
     public func load() throws -> DeviceFolderState {
@@ -27,6 +36,7 @@ public struct DeviceFolderStore: Sendable {
     /// and the published selection. The TCP handshake can finish before ADB
     /// accepts the socket, so retry the descriptor check briefly.
     public func confirmsCurrentListener(_ proof: Data, on server: ADBLocalServer) async -> Bool {
+        guard !Task.isCancelled else { return false }
         let logger = Logger(subsystem: "org.adbexplorer.ADBExplorer", category: "ListenerVerification")
         guard proof.count <= 256,
               let request = try? JSONDecoder().decode(ADBListenerVerificationRequest.self, from: proof),

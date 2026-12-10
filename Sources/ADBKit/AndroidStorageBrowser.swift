@@ -16,18 +16,18 @@ public actor AndroidStorageBrowser {
     }
     @TaskLocal private static var boundRequest: BoundRequest?
 
-    private struct DirectoryScan: Hashable {
-        let id: String
+    private struct ScanKey: Hashable, Sendable {
+        enum Target: Hashable, Sendable {
+            case directory(String)
+            case volumes(UUID)
+        }
+        let target: Target
         let endpoint: Endpoint
-    }
-    private struct DeviceScan: Hashable, Sendable {
-        let id: UUID
-        let endpoint: Endpoint
+        let authorization = ADBWorkAuthorization.current.map(ObjectIdentifier.init)
     }
     private let browseStore: AndroidBrowseStore
     private let deviceStore: DeviceFolderStore
     private var state: AndroidBrowseState
-    private var pending: [DirectoryScan: Task<AndroidBrowseState.Snapshot, Error>] = [:]
 
     // A successful refresh can reconfirm a directory without changing Finder
     // anchors. In-flight lookups and listings need these independent observations.
@@ -85,12 +85,12 @@ public actor AndroidStorageBrowser {
     // slot. Releasing a slot never starts a new or previously completed call.
     private var waitingWrites: [UUID: [WaitingWrite]] = [:]
 
-    private struct VolumeScan {
+    private struct SharedScan {
         let generation: UUID
         let task: Task<Void, Never>
         var waiters: [UUID: CheckedContinuation<AndroidBrowseState.Snapshot, Error>]
     }
-    private var pendingVolumes: [DeviceScan: VolumeScan] = [:]
+    private var scans: [ScanKey: SharedScan] = [:]
 
     public init(browseStore: AndroidBrowseStore, deviceStore: DeviceFolderStore) throws {
         self.browseStore = browseStore
@@ -105,12 +105,15 @@ public actor AndroidStorageBrowser {
     public nonisolated func withBoundServer<Result>(
         _ operation: () async throws -> Result
     ) async throws -> Result {
+        try ADBWorkAuthorization.current?.requireValid()
         if Self.boundRequest?.storeURL == deviceStore.url { return try await operation() }
         let binding = BoundRequest(storeURL: deviceStore.url, endpoint: try deviceStore.load().endpoint)
         return try await Self.$boundRequest.withValue(binding) { try await operation() }
     }
 
     private func requestEndpoint() throws -> Endpoint {
+        try ADBWorkAuthorization.current?.requireValid()
+        try Task.checkCancellation()
         let state = try deviceStore.load()
         if let binding = Self.boundRequest, binding.storeURL == deviceStore.url {
             try binding.endpoint.check(state)
@@ -813,7 +816,10 @@ public actor AndroidStorageBrowser {
     /// Consumes the follow-up after the current enumeration has completed.
     /// A nil directory selects the working set's affected folders.
     public func takeFollowUpRefreshes(for directory: String?) -> (folders: [String], workingSet: Bool) {
-        let listing = Set(pending.keys.map(\.id))
+        let listing = Set(scans.keys.compactMap { key -> String? in
+            if case .directory(let id) = key.target { return id }
+            return nil
+        })
         let ready = followUpDirectories.filter { (directory == nil || directory == $0) && !listing.contains($0) }
         followUpDirectories.subtract(ready)
         return (ready.sorted(), !ready.isEmpty && (directory == nil || state.currentWorkingSetAnchor != nil))
@@ -825,12 +831,9 @@ public actor AndroidStorageBrowser {
 
     private func snapshot(for id: String, at endpoint: Endpoint) async throws -> AndroidBrowseState.Snapshot {
         try endpoint.check(deviceStore.load())
-        let scan = DirectoryScan(id: id, endpoint: endpoint)
-        if let task = pending[scan] { return try await task.value }
-        let task = Task { try await refresh(id, at: endpoint) }
-        pending[scan] = task
-        defer { pending[scan] = nil }
-        return try await task.value
+        return try await sharedScan(.init(target: .directory(id), endpoint: endpoint)) {
+            try await self.refresh(id, at: endpoint)
+        }
     }
 
     public func changes(for id: String, from anchor: UUID) async throws -> AndroidBrowseState.Changes? {
@@ -908,35 +911,44 @@ public actor AndroidStorageBrowser {
     }
 
     private func refreshVolumes(on deviceID: UUID, using fs: ADBFileSystem) async throws -> AndroidBrowseState.Snapshot {
-        let key = DeviceScan(id: deviceID, endpoint: fs.endpoint)
+        try await sharedScan(.init(target: .volumes(deviceID), endpoint: fs.endpoint)) {
+            try await self.scanVolumes(on: deviceID, using: fs)
+        }
+    }
+
+    /// Cancel the scan when its last client leaves. A new awake session never
+    /// joins a scan created by an earlier grant, even on the same endpoint.
+    private func sharedScan(
+        _ key: ScanKey, operation: @escaping @Sendable () async throws -> AndroidBrowseState.Snapshot
+    ) async throws -> AndroidBrowseState.Snapshot {
         let waiter = UUID()
         return try await withTaskCancellationHandler {
             try Task.checkCancellation()
+            try ADBWorkAuthorization.current?.requireValid()
             return try await withCheckedThrowingContinuation { continuation in
-                if pendingVolumes[key] != nil {
-                    pendingVolumes[key]?.waiters[waiter] = continuation
+                if scans[key] != nil {
+                    scans[key]?.waiters[waiter] = continuation
                     return
                 }
                 let task = Task {
                     let result: Result<AndroidBrowseState.Snapshot, Error>
-                    do { result = .success(try await scanVolumes(on: deviceID, using: fs)) }
+                    do { result = .success(try await operation()) }
                     catch { result = .failure(error) }
                     // A cancelled last waiter can already have started a new scan.
-                    guard pendingVolumes[key]?.generation == waiter,
-                          let scan = pendingVolumes.removeValue(forKey: key) else { return }
+                    guard scans[key]?.generation == waiter, let scan = scans.removeValue(forKey: key) else { return }
                     for client in scan.waiters.values { client.resume(with: result) }
                 }
-                pendingVolumes[key] = VolumeScan(generation: waiter, task: task, waiters: [waiter: continuation])
+                scans[key] = SharedScan(generation: waiter, task: task, waiters: [waiter: continuation])
             }
         } onCancel: {
-            Task { await self.cancelVolumeWaiter(waiter, in: key) }
+            Task { await self.cancelScanWaiter(waiter, in: key) }
         }
     }
 
-    private func cancelVolumeWaiter(_ waiter: UUID, in key: DeviceScan) {
-        guard let client = pendingVolumes[key]?.waiters.removeValue(forKey: waiter) else { return }
-        if pendingVolumes[key]?.waiters.isEmpty == true {
-            pendingVolumes.removeValue(forKey: key)?.task.cancel()
+    private func cancelScanWaiter(_ waiter: UUID, in key: ScanKey) {
+        guard let client = scans[key]?.waiters.removeValue(forKey: waiter) else { return }
+        if scans[key]?.waiters.isEmpty == true {
+            scans.removeValue(forKey: key)?.task.cancel()
         }
         client.resume(throwing: CancellationError())
     }
@@ -1300,6 +1312,7 @@ public actor AndroidStorageBrowser {
     }
 
     private func save(_ updated: AndroidBrowseState) throws {
+        try ADBWorkAuthorization.current?.requireValid()
         try browseStore.save(updated)
         state = updated
     }

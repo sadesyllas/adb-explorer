@@ -482,10 +482,14 @@ extension ADBFileSystem {
             rmdir -- "$stage"
         )
         """).utf8)
-        // The transfer task may already be cancelled. A bounded, independent
-        // attempt only touches the pinned stage on the original transport.
+        // A request cancelled by Finder can still clean its own stage while
+        // the session is awake. Carry its authorization across detachment so
+        // sleep or host loss can prevent or cancel this socket as well.
+        let authorization = ADBWorkAuthorization.current
         let task = Task.detached {
-            _ = try? await writeShell(cleanup, on: transport, features: features, timeout: .seconds(2))
+            await ADBWorkAuthorization.$current.withValue(authorization) {
+                _ = try? await writeShell(cleanup, on: transport, features: features, timeout: .seconds(2))
+            }
         }
         await task.value
     }

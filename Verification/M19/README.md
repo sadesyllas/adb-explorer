@@ -36,6 +36,8 @@ The quick start’s existing-server path continues to use the row circle. Its fi
 
 From the repository root, use a real macOS login session and allow the tests to inspect the loopback listeners they create. For the signed replay, enable the displayed disposable provider in the **ⓘ** sheet for **File Providers** if the runner reports it is disabled. `--wait-for-enable` leaves the trial available until the user enables it or the operator cancels. Ordinary Quit and the targeted preserve-dirty-data cleanup operate on the trial only.
 
+Use `--menu-only` to run the signed menu, publication, relaunch and cleanup checks without enabling the trial provider in System Settings.
+
 The controller replay uses `adb` on `PATH` or in the standard Android SDK location. Set `M19_ADB` to an absolute path for another Platform Tools installation.
 
 ```sh

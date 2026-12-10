@@ -40,7 +40,8 @@ def build(work, team, tag, app):
            f"    <key>CFBundleDisplayName</key>\n    <string>ADB Explorer M19 {tag}</string>\n    <key>CFBundleIcons</key>")
     menu = source / "App/ADBExplorerApp.swift"
     with menu.open("a") as stream:
-        stream.write("\n" + (HERE / "SignedStartProbe.swift").read_text())
+        for probe in (ROOT / "Verification/M1/MenuFixture.swift", HERE / "SignedStartProbe.swift"):
+            stream.write("\n" + probe.read_text())
     domain = source / "App/DomainController.swift"
     modify(domain, "        menu.install()", """        setbuf(stdout, nil)
         if ProcessInfo.processInfo.environment["ADB_M19_MODE"] == "cleanup" {
@@ -60,20 +61,22 @@ def build(work, team, tag, app):
             }
             return
         }
-        menu.install()""")
-    modify(domain, "                refreshAndroidDevices()\n            } catch", """                refreshAndroidDevices()
-                if let mode = ProcessInfo.processInfo.environment["ADB_M19_MODE"],
-                   let port = ProcessInfo.processInfo.environment["ADB_M19_PORT"].flatMap(UInt16.init) {
-                    do {
-                        let enableTimeout = ProcessInfo.processInfo.environment["ADB_M19_ENABLE_TIMEOUT"].flatMap(Int.init)
-                        try await menu.runM19Probe(port: port, mode: mode, enableTimeout: enableTimeout)
-                        print("M19 \\(mode) PASSED")
-                    } catch {
-                        print("M19 \\(mode) failed: \\(error)")
-                    }
-                    quit()
+        menu.install()
+        if let mode = ProcessInfo.processInfo.environment["ADB_M19_MODE"],
+           ["start", "relaunch"].contains(mode),
+           let port = ProcessInfo.processInfo.environment["ADB_M19_PORT"].flatMap(UInt16.init) {
+            // Run after the launch decision, including when it leaves the app paused.
+            Task {
+                do {
+                    let enableTimeout = ProcessInfo.processInfo.environment["ADB_M19_ENABLE_TIMEOUT"].flatMap(Int.init)
+                    try await menu.runM19Probe(port: port, mode: mode, enableTimeout: enableTimeout)
+                    print("M19 \\(mode) PASSED")
+                } catch {
+                    print("M19 \\(mode) failed: \\(error)")
                 }
-            } catch""")
+                quit()
+            }
+        }""")
     modify(domain, "                if NSWorkspace.shared.open(url) {", """                if NSWorkspace.shared.open(url) {
                     print("M19 Open in Finder accepted the trial domain URL")""")
     derived = work / "build"
@@ -108,7 +111,7 @@ def archive_previous_logs(work):
                 log.rename(previous / log.name)
 
 
-def run(work, app, provider, tag, port, enable_timeout):
+def run(work, app, provider, tag, port, enable_timeout, menu_only):
     sdk = work / "sdk"
     tools = sdk / "platform-tools"
     tools.mkdir(parents=True, exist_ok=True)
@@ -131,6 +134,7 @@ def run(work, app, provider, tag, port, enable_timeout):
                ADB_EXPLORER_TEST_PREFERENCES=f"org.adbexplorer.M19Probe.{tag}.Preferences")
     env.pop("ADB_EXPLORER_TEST_PORT", None)
     env.pop("ADB_M19_ENABLE_TIMEOUT", None)
+    env["ADB_M19_MENU_ONLY"] = "1" if menu_only else "0"
     if enable_timeout is not None:
         env["ADB_M19_ENABLE_TIMEOUT"] = str(enable_timeout)
     binary = app / "Contents/MacOS/ADB Explorer"
@@ -145,7 +149,7 @@ def run(work, app, provider, tag, port, enable_timeout):
         app_process.wait(timeout=timeout)
         log = (work / f"{mode}.log").read_text()
         print(log, end="", flush=True)
-        return f"M19 {mode} PASSED" in log and "M19 Open in Finder accepted the trial domain URL" in log
+        return f"M19 {mode} PASSED" in log and (menu_only or "M19 Open in Finder accepted the trial domain URL" in log)
 
     def stop(process):
         if process is not None and process.poll() is None:
@@ -180,7 +184,7 @@ def run(work, app, provider, tag, port, enable_timeout):
                 with (work / "relaunch.log").open("w") as relaunch:
                     application = launch("relaunch", relaunch)
                     reopened = verify(application, "relaunch")
-                assert started and reopened, "the signed Finder trial did not complete"
+                assert started and reopened, "the signed trial did not complete"
     finally:
         stop(application)
         try:
@@ -208,6 +212,7 @@ def main():
     wait = parser.add_mutually_exclusive_group()
     wait.add_argument("--enable-timeout", type=int, default=120, help="seconds to wait for first-time File Provider enablement")
     wait.add_argument("--wait-for-enable", action="store_true", help="wait for enablement or operator cancellation")
+    wait.add_argument("--menu-only", action="store_true", help="verify the signed menu, publication, relaunch and cleanup without opening Finder")
     parser.add_argument("--tag", help="reuse the given eight-character M19 identity in a fresh build")
     parser.add_argument("--port", type=int, help="reuse a previous disposable listener port in a fresh build")
     parser.add_argument("--install-for-user", action="store_true", help="install the temporary app in ~/Applications until cleanup")
@@ -251,7 +256,7 @@ def main():
     if args.reuse:
         archive_previous_logs(work)
     try:
-        run(work, app, provider, tag, port, None if args.wait_for_enable else args.enable_timeout)
+        run(work, app, provider, tag, port, None if args.wait_for_enable else args.enable_timeout, args.menu_only)
     finally:
         if args.install_for_user:
             shutil.rmtree(app)

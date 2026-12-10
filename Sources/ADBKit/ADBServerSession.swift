@@ -16,7 +16,10 @@ public final class ADBServerSession {
     private var verifiedListener: ADBLocalServer?
     private var starts: [UInt16: Start] = [:]
     private var suspendedPorts: Set<UInt16> = []
+    private var isPaused = false
     private var isShuttingDown = false
+
+    private var canStartWork: Bool { !isPaused && !isShuttingDown }
 
     public init(
         verifyServer: (@MainActor (UInt16) async throws -> ADBLocalServer)? = nil,
@@ -53,7 +56,8 @@ public final class ADBServerSession {
     }
 
     public func currentServer(on port: UInt16) -> ADBLocalServer? {
-        guard let verifiedListener, verifiedListener.port == port, verifiedListener.listener.isCurrent() else { return nil }
+        guard canStartWork, let verifiedListener, verifiedListener.port == port,
+              verifiedListener.listener.isCurrent() else { return nil }
         return verifiedListener
     }
 
@@ -69,7 +73,7 @@ public final class ADBServerSession {
     /// An override runs only when this request owns the start for the port.
     @discardableResult
     public func start(_ port: UInt16, operation: (@MainActor () async throws -> Void)? = nil) -> Task<Void, Error>? {
-        guard !isShuttingDown, !suspendedPorts.contains(port) else { return nil }
+        guard canStartWork, !suspendedPorts.contains(port) else { return nil }
         return startTask(for: port, isRecovery: false, operation: operation)
     }
 
@@ -93,14 +97,27 @@ public final class ADBServerSession {
         watchSelected()
     }
 
+    /// Cancels live work without waiting for cleanup or discarding selection and restart preferences.
+    public func pause() {
+        guard !isPaused else { return }
+        isPaused = true
+        retireTracker()
+        starts.values.forEach { $0.task.cancel() }
+    }
+
+    public func resume() {
+        guard isPaused, !isShuttingDown else { return }
+        isPaused = false
+        watchSelected()
+    }
+
     /// Stops scheduling new work synchronously and returns the outstanding cleanup.
     public func beginShutdown() -> Task<Void, Never> {
+        pause()
         isShuttingDown = true
         restartPorts.removeAll()
-        retireTracker()
         let watcher = retiredWatcher
         let tasks = starts.values.map(\.task)
-        tasks.forEach { $0.cancel() }
         return Task {
             await watcher?.value
             for task in tasks { _ = await task.result }
@@ -118,7 +135,7 @@ public final class ADBServerSession {
     }
 
     private func watchSelected() {
-        guard !isShuttingDown, let port, !suspendedPorts.contains(port) else { return }
+        guard canStartWork, let port, !suspendedPorts.contains(port) else { return }
         let retiredWatcher = self.retiredWatcher
         onStateChange?(.connecting)
         watchTask = Task { [weak self] in
@@ -132,8 +149,8 @@ public final class ADBServerSession {
                 self.verifiedListener = server
                 return server
             }) { [weak self] in
-                guard let self, self.port == port, self.restartPorts.contains(port),
-                      !self.isShuttingDown, !self.suspendedPorts.contains(port) else { throw CancellationError() }
+                guard let self, self.canStartWork, self.port == port, self.restartPorts.contains(port),
+                      !self.suspendedPorts.contains(port) else { throw CancellationError() }
                 try await self.startTask(for: port, isRecovery: true).value
                 try Task.checkCancellation()
             }
@@ -149,10 +166,14 @@ public final class ADBServerSession {
 
     private func startTask(for port: UInt16, isRecovery: Bool,
                            operation: (@MainActor () async throws -> Void)? = nil) -> Task<Void, Error> {
-        if let start = starts[port] { return start.task }
+        let previous = starts[port]?.task
+        if let previous, !previous.isCancelled { return previous }
+        let id = UUID()
         let task = Task { [weak self] in
             guard let self else { throw CancellationError() }
-            defer { self.starts.removeValue(forKey: port) }
+            defer { if self.starts[port]?.id == id { self.starts.removeValue(forKey: port) } }
+            // A new start on this port must wait for the cancelled client to finish cleanup.
+            _ = await previous?.result
             do {
                 try Task.checkCancellation()
                 if let operation {
@@ -160,16 +181,18 @@ public final class ADBServerSession {
                 } else {
                     try await self.startServer(port)
                 }
+                try Task.checkCancellation()
             } catch {
                 if !Task.isCancelled { self.onStartFailure?(port, error) }
                 throw error
             }
         }
-        starts[port] = Start(task: task, isRecovery: isRecovery)
+        starts[port] = Start(id: id, task: task, isRecovery: isRecovery)
         return task
     }
 
     private struct Start {
+        let id: UUID
         let task: Task<Void, Error>
         let isRecovery: Bool
     }

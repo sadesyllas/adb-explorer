@@ -39,11 +39,19 @@ The available installation path is a locally signed source build. An Apple Devel
 
 The location exposes the foreground Android user’s ADB-readable shared internal storage and mounted public SD volumes. A read-only volume remains browsable. Adopted storage appears when Android exposes it as the user’s logical shared storage. Each volume appears once under its canonical path. Android system files, other users’ storage, USB disks, and folders Android refuses to list are outside this view. Symbolic links and special files appear as metadata-only entries.
 
-A phone that connects or disconnects updates an open Finder window while ADB Explorer is running. Distinct phones with the same model get numbered folders. Choose **Refresh Android Devices** (the circular arrow next to the folder icon) to recheck the location and previously visited folders. Finder manages its cache and decides when to request fresh contents.
+A phone that connects or disconnects updates an open Finder window while ADB Explorer is awake and running. Distinct phones with the same model get numbered folders. Choose **Refresh Android Devices** (the circular arrow next to the folder icon) to recheck the location and previously visited folders. Finder manages its cache and decides when to request fresh contents.
 
 Open or Quick Look a regular file, or copy it to the Mac. A request for the latest contents reads the current file. A request for a specific version fails when the available metadata shows the file changed. Refresh and retry if Finder reports a change. Metadata can miss an edit with the same size and reported timestamps, and an older ADB reply may expose only the low 32 bits of file size. Finder or Quick Look can keep showing the cached copy in those cases.
 
 Finder can request thumbnails for images, animations, video, and audio. For an uncached request, the provider reads the original over ADB and renders a still, video frame, embedded audio artwork, or, when it can decode audio without usable artwork, a waveform. Decoders and compatible preview providers on the Mac determine format support. Unsupported or corrupt media and requests that exceed the thumbnail limits (256 MiB or a 30-second worker deadline) use Finder’s usual icon. Finder can retain an older thumbnail after a same-path edit even when the opened file is current.
+
+### Resume after sleep
+
+System sleep, display sleep, and leaving the active macOS session pause live phone access. The Finder location and its cached items remain available. ADB Explorer refreshes once on a qualifying screen wake and once on a qualifying launch, including at login. Automatic refresh requires an awake display, an active local session, and either an open lid or a recognized Mac desktop model. A closed laptop lid keeps automatic work paused even with an awake external display.
+
+If the app stays paused, open its menu in your active session and choose **Refresh Android Devices** once. Make sure the phone is available and the selected server is running. Reopen or retry the affected operation if Finder still shows an error. The first deliberate Refresh after a paused login launch can still perform the configured ADB start if the Mac and display have stayed awake and the session has stayed active.
+
+Finder may show cached metadata or report that the server is unreachable while live access is paused. Sleep can interrupt a transfer or leave a change on the phone without confirmation. macOS keeps pending Mac edits for retry. Check the phone before retrying an interrupted write.
 
 ### Write to the phone
 
@@ -63,7 +71,7 @@ The menu discovers verified local ADB servers at launch and checks for changes w
 | **Start ADB…** | Prompts for a port and suggests `5037`. If the port is initially closed and startup succeeds, the app selects the verified listener there if Finder has no selection. This includes a compatible server another tool brings up during startup. Use the row for a listener that already answers the initial check. An existing or intervening selection takes precedence. |
 | **Use port … for Finder** | The circle in the server row selects that port. The selected row has a checkmark. A fresh install has no selection. If your phone reappears on another server, select that server and reopen or retry the item. |
 | **Restart ADB automatically on port …** | The repeat icon starts off on every launch. The app remembers the toggle per port until quit, and only the selected port’s setting governs recovery. Enabling it for a missing selected server starts that server. With no available server or selection, the fallback selects and starts `5037`. |
-| **Start at Login…** | Off by default. Choose a separate startup port to make one start attempt when you log in. The menu displays **Login · port…** once configured. Use the power icon to turn it off. macOS may ask you to approve the login item. |
+| **Start at Login…** | Off by default. Choose a separate startup port to make one start attempt when ADB Explorer refreshes at login. The menu displays **Login · port…** once configured. Use the power icon to turn it off. macOS may ask you to approve the login item. |
 | **Stop ADB on port …** | The stop icon clears automatic restart for that port and stops only the listed server on that row. |
 | **Stop ADB servers when quitting** | Off on every launch. Check it to stop the listed, verified local servers across all pages after Quit finishes unregistering the Finder location. Stopping a shared server can interrupt other tools and transfers. |
 | **Quit** (⌘Q) | Removes the Finder location and turns off Start at Login. The app asks macOS to preserve unsynced local files and shows the recovery path if there is one to check. Opening the app again restores the Finder location. |
@@ -105,6 +113,8 @@ codesign --display --entitlements - "$provider"
 ### Verify the ADB controls
 
 Run `swift test` from the repository root for the scripted ADB protocol and recovery checks. For signed Finder checks, use a real Mac and a disposable folder on an authorized phone. Exercise browse, fetch, upload, and retry with Finder and compare the results with ADB. In a separate source copy, give a test build its own `PRODUCT_BUNDLE_IDENTIFIER_BASE` and change the domain identifier and display name in `AndroidDevicesLocation.swift` before testing alongside an existing installation.
+
+Run `python3 Verification/M3/check-menu.py` on an awake Mac with an active local session to exercise ordinary and background Launch Services opens against the current display, session, and lid state. The disposable app also replays login and workspace events with simulated evidence. Run `Verification/M2/check-extension.sh` to replay Finder callbacks across loss and renewal of the awake host with disposable ADB and File Provider fixtures. These replays leave actual system sleep and maintenance wakes to macOS.
 
 For stop and restart checks, use a signed Debug trial bundle and disposable local ADB servers on unused ports. For example, with `trial_app` set to the absolute path to the signed trial bundle, isolate port discovery and preferences and disable USB and emulator discovery for the test daemons. Check the listed ports before testing the quit checkbox.
 

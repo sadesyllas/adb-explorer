@@ -21,7 +21,8 @@ func browseError(_ error: Error, for id: NSFileProviderItemIdentifier) -> Error 
          is ADBHostError, is CancellationError:
         return NSError(domain: NSFileProviderErrorDomain, code: NSFileProviderError.serverUnreachable.rawValue, userInfo: details)
     default:
-        if (error as NSError).domain == NSCocoaErrorDomain { return error }
+        let domain = (error as NSError).domain
+        if domain == NSCocoaErrorDomain || domain == NSFileProviderErrorDomain { return error }
         return NSError(domain: NSCocoaErrorDomain, code: CocoaError.fileReadUnknown.rawValue, userInfo: details)
     }
 }

@@ -2,18 +2,33 @@ import ADBKit
 import FileProvider
 import os
 
-/// Receives the running menu app's signed connection on the existing domain.
-/// The lock protects publication of the active connection. Each connection is
-/// configured before resume, then used only for proxy calls and invalidation.
+/// Publishes one awake grant from the current signed host connection. The
+/// control service remains reachable when no grant is available.
 final class FinderListenerVerification: NSObject, NSFileProviderServiceSource, NSXPCListenerDelegate, @unchecked Sendable {
     let serviceName = NSFileProviderServiceName(rawValue: ADBListenerVerification.serviceName)
     let isRestricted = true
     private let listener = NSXPCListener.anonymous()
-    private let host = OSAllocatedUnfairLock(uncheckedState: Optional<NSXPCConnection>.none)
+    private static let log = Logger(subsystem: "org.adbexplorer.ADBExplorer", category: "ProviderAdmission")
 
-    override init() {
+    private struct Peer {
+        let connection: NSXPCConnection
+        var grant: Grant?
+    }
+
+    private struct State {
+        var peer: Peer?
+        var stopped = false
+    }
+
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
+
+    override convenience init() {
+        self.init(requirement: ADBListenerVerification.codeRequirement(forProvider: false))
+    }
+
+    init(requirement: String?) {
         super.init()
-        guard let requirement = ADBListenerVerification.codeRequirement(forProvider: false) else { return }
+        guard let requirement else { return }
         listener.setConnectionCodeSigningRequirement(requirement)
         listener.delegate = self
         listener.resume()
@@ -22,12 +37,14 @@ final class FinderListenerVerification: NSObject, NSFileProviderServiceSource, N
     func makeListenerEndpoint() throws -> NSXPCListenerEndpoint { listener.endpoint }
 
     func stop() {
-        listener.invalidate()
-        let current = host.withLockUnchecked { state in
-            defer { state = nil }
-            return state
+        let connection = state.withLockUnchecked { state in
+            state.stopped = true
+            state.peer?.grant?.authorization.revoke()
+            defer { state.peer = nil }
+            return state.peer?.connection
         }
-        current?.invalidate()
+        listener.invalidate()
+        connection?.invalidate()
     }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
@@ -35,42 +52,166 @@ final class FinderListenerVerification: NSObject, NSFileProviderServiceSource, N
         connection.exportedInterface = NSXPCInterface(with: ADBListenerVerificationProvider.self)
         connection.exportedObject = Registration(owner: self, connection: connection)
         let identity = ObjectIdentifier(connection)
-        connection.invalidationHandler = { [weak self] in
-            self?.host.withLockUnchecked { state in
-                if state.map(ObjectIdentifier.init) == identity { state = nil }
-            }
+        let close: @Sendable () -> Void = { [weak self] in self?.close(identity) }
+        connection.invalidationHandler = close
+        connection.interruptionHandler = close
+        let accepted = state.withLockUnchecked { state -> (Bool, NSXPCConnection?) in
+            guard !state.stopped else { return (false, nil) }
+            state.peer?.grant?.authorization.revoke()
+            defer { state.peer = Peer(connection: connection) }
+            return (true, state.peer?.connection)
         }
-        connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
+        accepted.1?.invalidate()
+        guard accepted.0 else { return false }
         connection.resume()
         return true
     }
 
+    private func close(_ identity: ObjectIdentifier) {
+        let connection = state.withLockUnchecked { state -> NSXPCConnection? in
+            guard let peer = state.peer, ObjectIdentifier(peer.connection) == identity else { return nil }
+            peer.grant?.authorization.revoke()
+            state.peer = nil
+            return peer.connection
+        }
+        connection?.invalidate()
+        if connection != nil { Self.log.notice("Revoked the Finder session after loss of the menu host") }
+    }
+
+    private func register(_ session: UUID, on connection: NSXPCConnection) -> Bool {
+        let identity = ObjectIdentifier(connection)
+        return state.withLockUnchecked { state in
+            // Registration is single-use and can only publish on the most
+            // recently accepted connection. An old peer cannot replace it.
+            guard let peer = state.peer, peer.connection === connection, peer.grant == nil else { return false }
+            state.peer?.grant = Grant(session: session, connection: connection) { [weak self] in
+                self?.close(identity)
+            }
+            return true
+        }
+    }
+
+    /// Take the grant at the system callback's entry. A request received
+    /// paused must not inherit a later grant while waiting to be scheduled.
+    func currentGrant() throws -> Grant {
+        guard let grant = state.withLockUnchecked({ $0.peer?.grant }) else {
+            Self.log.debug("Declined a live Finder request while paused")
+            throw ADBHostError.liveWorkPaused
+        }
+        try grant.authorization.requireValid()
+        return grant
+    }
+
     func confirm(_ proof: Data) async throws {
-        guard let connection = host.withLockUnchecked({ $0 }) else { throw ADBHostError.listenerVerificationRequiresApp }
-        try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
-            // NSXPC calls either its error handler or the response. A timeout
-            // also bounds the call if the authenticated process stops replying.
-            let pending = OSAllocatedUnfairLock(initialState: Optional(reply))
-            let finish: @Sendable (Result<Void, Error>) -> Void = { result in
-                let continuation = pending.withLock { state in
-                    defer { state = nil }
-                    return state
+        let grant = try currentGrant()
+        guard ADBWorkAuthorization.current === grant.authorization else { throw ADBHostError.liveWorkPaused }
+        let accepted = try await grant.query { host, session, reply in
+            host.verifyListener(proof, in: session, reply: reply)
+        }
+        guard accepted else { throw ADBHostError.unverifiedServer }
+    }
+
+    /// Performs one File Provider callback's live work. A discarded result
+    /// may still own local resources, such as a staged download.
+    @discardableResult
+    func begin<T: Sendable>(
+        onRevoked: @escaping @Sendable () -> Void = {},
+        discard: @escaping (T) -> Void = { _ in },
+        _ operation: @escaping @Sendable (Grant) async throws -> T,
+        completion: @escaping (Grant?, Result<T, Error>) -> Void
+    ) -> Task<Void, Never>? {
+        let grant: Grant
+        do {
+            grant = try currentGrant()
+        } catch {
+            completion(nil, .failure(error))
+            return nil
+        }
+        return Task {
+            do {
+                let result = try await grant.run(onRevoked: onRevoked) { try await operation(grant) }
+                do {
+                    try grant.check()
+                } catch {
+                    discard(result)
+                    throw error
                 }
-                continuation?.resume(with: result)
+                completion(grant, .success(result))
+            } catch {
+                completion(grant, .failure(error))
             }
-            let proxy = connection.remoteObjectProxyWithErrorHandler { _ in
-                finish(.failure(ADBHostError.listenerVerificationRequiresApp))
+        }
+    }
+
+    final class Grant: @unchecked Sendable {
+        let authorization = ADBWorkAuthorization()
+        private let session: UUID
+        private let connection: NSXPCConnection
+        private let close: @Sendable () -> Void
+
+        init(session: UUID, connection: NSXPCConnection, close: @escaping @Sendable () -> Void) {
+            self.session = session
+            self.connection = connection
+            self.close = close
+        }
+
+        func check() throws {
+            try authorization.requireValid()
+            try Task.checkCancellation()
+        }
+
+        fileprivate func run<T: Sendable>(onRevoked: @escaping @Sendable () -> Void,
+                                          _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+            let task = Task {
+                let allowed = try await query { host, session, reply in
+                    host.authorizeLiveWork(in: session, reply: reply)
+                }
+                guard allowed else {
+                    close()
+                    throw ADBHostError.liveWorkPaused
+                }
+                return try await ADBWorkAuthorization.$current.withValue(authorization) {
+                    try check()
+                    return try await operation()
+                }
             }
-            guard let verifier = proxy as? ADBListenerVerificationHost else {
-                finish(.failure(ADBHostError.listenerVerificationRequiresApp))
-                return
+            do {
+                return try await authorization.value(of: task, onRevoked: onRevoked)
+            } catch {
+                // A failed operation may have translated cancellation to an
+                // I/O error. Give session loss priority over those failures.
+                try authorization.requireValid()
+                throw error
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(2)) {
-                finish(.failure(ADBHostError.listenerVerificationRequiresApp))
+        }
+
+        fileprivate func query(
+            _ send: (ADBListenerVerificationHost, NSUUID, @escaping (Bool) -> Void) -> Void
+        ) async throws -> Bool {
+            try check()
+            let (replies, reply) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingOldest(1))
+            let proxy = connection.remoteObjectProxyWithErrorHandler { _ in reply.finish() }
+            guard let host = proxy as? ADBListenerVerificationHost else {
+                close()
+                throw ADBHostError.liveWorkPaused
             }
-            verifier.verifyListener(proof) { accepted in
-                finish(accepted ? .success(()) : .failure(ADBHostError.unverifiedServer))
+            let timeout = Task {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                reply.finish()
             }
+            defer { timeout.cancel() }
+            send(host, session as NSUUID) { result in
+                reply.yield(result)
+                reply.finish()
+            }
+            var iterator = replies.makeAsyncIterator()
+            let answer = await iterator.next()
+            try check()
+            guard let answer else {
+                close()
+                throw ADBHostError.liveWorkPaused
+            }
+            return answer
         }
     }
 
@@ -83,15 +224,12 @@ final class FinderListenerVerification: NSObject, NSFileProviderServiceSource, N
             self.connection = connection
         }
 
-        func registerVerificationHost(reply: @escaping () -> Void) {
-            if let owner, let connection {
-                let old = owner.host.withLockUnchecked { state in
-                    defer { state = connection }
-                    return state
-                }
-                if old !== connection { old?.invalidate() }
+        func registerVerificationHost(in session: NSUUID, reply: @escaping (Bool) -> Void) {
+            guard let owner, let connection else {
+                reply(false)
+                return
             }
-            reply()
+            reply(owner.register(session as UUID, on: connection))
         }
     }
 }

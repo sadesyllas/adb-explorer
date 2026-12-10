@@ -10,6 +10,7 @@
 		5C5000000000000000000002 /* BrassScoutSidebar.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5C5000000000000000000013 /* BrassScoutSidebar.xcassets */; };
 		5C5000000000000000000003 /* BrassScout.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5C5000000000000000000012 /* BrassScout.xcassets */; };
 		5C000000000000000000000A /* ADBConnectionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C000000000000000000001A /* ADBConnectionController.swift */; };
+		5C000000000000000000000B /* AppActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C000000000000000000001B /* AppActivity.swift */; };
 		5C0000000000000000000001 /* ADBExplorerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000011 /* ADBExplorerApp.swift */; };
 		5C0000000000000000000002 /* DomainController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000012 /* DomainController.swift */; };
 		5C0000000000000000000003 /* FileProviderExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000014 /* FileProviderExtension.swift */; };
@@ -58,6 +59,7 @@
 		5C5000000000000000000012 /* BrassScout.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = App/BrassScout.xcassets; sourceTree = SOURCE_ROOT; };
 		5C5000000000000000000013 /* BrassScoutSidebar.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = BrassScoutSidebar.xcassets; sourceTree = "<group>"; };
 		5C000000000000000000001A /* ADBConnectionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBConnectionController.swift; sourceTree = "<group>"; };
+		5C000000000000000000001B /* AppActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppActivity.swift; sourceTree = "<group>"; };
 		5C0000000000000000000011 /* ADBExplorerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBExplorerApp.swift; sourceTree = "<group>"; };
 		5C0000000000000000000012 /* DomainController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainController.swift; sourceTree = "<group>"; };
 		5C0000000000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -112,6 +114,7 @@
 				5C0000000000000000000011 /* ADBExplorerApp.swift */,
 				5C0000000000000000000012 /* DomainController.swift */,
 				5C000000000000000000001A /* ADBConnectionController.swift */,
+				5C000000000000000000001B /* AppActivity.swift */,
 				5C4000000000000000000011 /* FinderListenerVerification.swift */,
 				5C5000000000000000000011 /* Assets.xcassets */,
 				5C0000000000000000000013 /* Info.plist */,
@@ -238,6 +241,7 @@
 				5C0000000000000000000001 /* ADBExplorerApp.swift in Sources */,
 				5C0000000000000000000002 /* DomainController.swift in Sources */,
 				5C000000000000000000000A /* ADBConnectionController.swift in Sources */,
+				5C000000000000000000000B /* AppActivity.swift in Sources */,
 				5C4000000000000000000001 /* FinderListenerVerification.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

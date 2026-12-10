@@ -9,7 +9,6 @@ enum M16Metrics {
     static var restartActions = 0
     static var finderRequests = 0
     static var finderLaunches = 0
-    static var probeAnchor: NSView?
 }
 
 @MainActor
@@ -30,16 +29,17 @@ extension ADBMenuPanel {
         if panel.isVisible { toggle() }
         // A terminal-launched probe can have a remote status-bar placeholder
         // without an onscreen button. Give this signed copy its own anchor.
-        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 800, height: 600)
-        let testAnchor = NSPanel(contentRect: NSRect(x: screen.maxX - 100, y: screen.maxY - 38, width: 62, height: 28),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        testAnchor.level = .floating
-        testAnchor.orderFrontRegardless()
-        M16Metrics.probeAnchor = testAnchor.contentView
-        defer { M16Metrics.probeAnchor = nil; testAnchor.orderOut(nil) }
+        let testAnchor = try fixtureMenuAnchor()
+        guard let anchorView = testAnchor.contentView else { throw ProbeError.check("missing fixture menu anchor") }
+        defer { dismiss(); testAnchor.orderOut(nil) }
+        if !controller.isOperating {
+            show(relativeTo: anchorView)
+            try await fixtureClickRefresh()
+            dismiss()
+        }
         let startsEmpty = ProcessInfo.processInfo.environment["ADB_M16_PROBE_EMPTY"] == "1"
         if startsEmpty {
-            toggle()
+            show(relativeTo: anchorView)
             try await waitFor("displayed empty menu panel") { panel.isVisible }
             try expect(connection.servers.isEmpty, "empty trial showed a server")
             try capture("zero", at: directory)
@@ -49,7 +49,7 @@ extension ADBMenuPanel {
             connection.servers.contains { $0.port == first }
         }
         try expect(connection.selectedPort == nil, "discovering the first server changed selection")
-        if !startsEmpty { toggle() }
+        if !startsEmpty { show(relativeTo: anchorView) }
         try await waitFor("displayed first menu panel") { panel.isVisible }
         try await Task.sleep(for: .milliseconds(220))
         let openingLabels = try capture("one", at: directory)
@@ -125,7 +125,7 @@ extension ADBMenuPanel {
         if startsEmpty {
             try postKey("\u{1B}", code: 53)
         } else if panel.isVisible {
-            toggle()
+            dismiss()
         }
         try await waitFor("closed menu panel") { !panel.isVisible }
         try await Task.sleep(for: .milliseconds(220))
@@ -137,7 +137,7 @@ extension ADBMenuPanel {
         try expect(closedDelta == 0, "inventory continued with menu closed")
         try expect(!connection.servers.contains { $0.port == second }, "closed list was repopulated without opening")
 
-        toggle()
+        show(relativeTo: anchorView)
         try await waitFor("reopen lists external restart") { connection.servers.contains { $0.port == second } }
         try await expectWindowFocusOnly()
         try capture("reopened-unfocused", at: directory)

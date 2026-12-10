@@ -8,14 +8,17 @@ m16_copy=$(mktemp -d "$m16_root/DerivedData/M16-probe-source.XXXXXX")
 for m16_item in ADBExplorer.xcodeproj App FileProviderExtension Sources Package.swift; do
     cp -R "$m16_item" "$m16_copy"
 done
-cp Verification/M16/SignedMenuProbe.swift "$m16_copy/m16-probe.swift"
-python3 - "$m16_copy" <<'PY'
+python3 - "$m16_copy" "$m16_root/Verification" <<'PY'
 from pathlib import Path
 import sys
 root = Path(sys.argv[1])
+verification = Path(sys.argv[2])
 controller = root / "App/DomainController.swift"
-source = controller.read_text().replace(
-    "        connection.start(atLogin: launchedAtLogin)",
+source = controller.read_text()
+anchor = "        menu.install()"
+assert source.count(anchor) == 1, (controller, anchor)
+source = source.replace(
+    anchor,
     """        if ProcessInfo.processInfo.environment["ADB_M16_REMOVE_TRIAL_DOMAIN"] == "1" {
             Task {
                 do {
@@ -32,7 +35,7 @@ source = controller.read_text().replace(
             }
             return
         }
-        connection.start(atLogin: launchedAtLogin)
+        menu.install()
         if let directory = ProcessInfo.processInfo.environment["ADB_M16_PROBE_DIRECTORY"] {
             let ports = ProcessInfo.processInfo.environment["ADB_M16_PROBE_PORTS"]!.split(separator: ",").compactMap { UInt16($0) }
             Task {
@@ -57,15 +60,13 @@ controller.write_text(source.replace(
 ))
 menu = root / "App/ADBExplorerApp.swift"
 menu.write_text(menu.read_text().replace(
-    "let button = statusItem?.button {",
-    "let button = M16Metrics.probeAnchor ?? statusItem?.button {"
-).replace(
     "if #available(macOS 14, *) {",
     'if #available(macOS 14, *), ProcessInfo.processInfo.environment["ADB_M16_TEST_COMPATIBILITY"] != "1" {'
 ).replace(
     ".font(.callout)",
     '.font(.callout)\n        .environment(\\.locale, Locale(identifier: "el_GR"))'
-) + "\n" + (root / "m16-probe.swift").read_text())
+) + "\n" + (verification / "M1/MenuFixture.swift").read_text()
+  + "\n" + (verification / "M16/SignedMenuProbe.swift").read_text())
 connection = root / "App/ADBConnectionController.swift"
 connection.write_text(connection.read_text().replace(
     'logger.debug("Refreshing local ADB listeners")',

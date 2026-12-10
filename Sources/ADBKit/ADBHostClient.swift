@@ -44,6 +44,7 @@ public enum ADBHostError: LocalizedError, Equatable {
     case invalidReply
     case unverifiedServer
     case listenerVerificationRequiresApp
+    case liveWorkPaused
 
     public var errorDescription: String? {
         switch self {
@@ -54,6 +55,7 @@ public enum ADBHostError: LocalizedError, Equatable {
         case .invalidReply: return "The ADB server sent an invalid reply."
         case .unverifiedServer: return "The port could not be verified as a local ADB server."
         case .listenerVerificationRequiresApp: return "Reopen ADB Explorer to access live files on this device."
+        case .liveWorkPaused: return "Open the ADB Explorer menu and choose Refresh Android Devices to resume access."
         }
     }
 }
@@ -65,11 +67,14 @@ public struct ADBHostClient: Sendable {
 
     private let expectedListener: ADBListenerIdentity?
     private let confirmListener: ADBListenerConfirmation?
+    private let authorization: ADBWorkAuthorization?
 
-    init(listener: ADBListenerIdentity, confirmListener: ADBListenerConfirmation? = nil) {
+    init(listener: ADBListenerIdentity, confirmListener: ADBListenerConfirmation? = nil,
+         authorization: ADBWorkAuthorization? = nil) {
         port = listener.port
         expectedListener = listener
         self.confirmListener = confirmListener
+        self.authorization = authorization
     }
 
     public init(port: UInt16 = Self.defaultPort) {
@@ -77,6 +82,7 @@ public struct ADBHostClient: Sendable {
         self.port = port
         expectedListener = nil
         confirmListener = nil
+        authorization = nil
     }
 
     /// Fetches the current snapshot without starting the server or selecting a transport.
@@ -186,12 +192,20 @@ public struct ADBHostClient: Sendable {
     func withConnection<Result>(
         _ operation: (ADBHostConnection) async throws -> Result
     ) async throws -> Result {
-        let socket = ADBHostConnection(port: port, expectedListener: expectedListener, confirmListener: confirmListener)
-        defer { socket.cancel() }
+        try authorization?.requireValid()
+        let socket = ADBHostConnection(port: port, expectedListener: expectedListener, confirmListener: confirmListener,
+                                       authorization: authorization)
+        let cancellation = try authorization?.registerCancellation { socket.cancel() }
+        defer {
+            socket.cancel()
+            if let cancellation { authorization?.removeCancellation(cancellation) }
+        }
         return try await withTaskCancellationHandler {
             try Task.checkCancellation()
             do {
-                return try await operation(socket)
+                let result = try await operation(socket)
+                try authorization?.requireValid()
+                return result
             } catch {
                 try Task.checkCancellation()
                 throw error
@@ -230,10 +244,13 @@ struct ADBHostConnection: Sendable {
 
     private let expectedListener: ADBListenerIdentity?
     private let confirmListener: ADBListenerConfirmation?
+    private let authorization: ADBWorkAuthorization?
 
-    init(port: UInt16, expectedListener: ADBListenerIdentity?, confirmListener: ADBListenerConfirmation?) {
+    init(port: UInt16, expectedListener: ADBListenerIdentity?, confirmListener: ADBListenerConfirmation?,
+         authorization: ADBWorkAuthorization? = nil) {
         self.expectedListener = expectedListener
         self.confirmListener = confirmListener
+        self.authorization = authorization
         connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
     }
 
@@ -387,7 +404,7 @@ struct ADBHostConnection: Sendable {
     }
 
     func connect() async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        try await enqueue { continuation in
             connection.stateUpdateHandler = Self.connectStateHandler { result in
                 connection.stateUpdateHandler = nil
                 continuation.resume(with: result)
@@ -404,10 +421,11 @@ struct ADBHostConnection: Sendable {
             try await confirmListener(JSONEncoder().encode(request))
         }
         try Task.checkCancellation()
+        try authorization?.requireValid()
     }
 
     func send(_ bytes: Data) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        try await enqueue { continuation in
             connection.send(content: bytes, completion: .contentProcessed { error in
                 if let error {
                     continuation.resume(throwing: error)
@@ -415,6 +433,21 @@ struct ADBHostConnection: Sendable {
                     continuation.resume()
                 }
             })
+        }
+    }
+
+    private func enqueue(_ action: (CheckedContinuation<Void, Error>) -> Void) async throws {
+        try Task.checkCancellation()
+        try await withCheckedThrowingContinuation { continuation in
+            do {
+                if let authorization {
+                    try authorization.whileValid { action(continuation) }
+                } else {
+                    action(continuation)
+                }
+            } catch {
+                continuation.resume(throwing: error)
+            }
         }
     }
 
